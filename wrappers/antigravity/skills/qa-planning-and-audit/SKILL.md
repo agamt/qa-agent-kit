@@ -1,0 +1,20 @@
+---
+name: qa-planning-and-audit
+description: >-
+  Thin Antigravity wrapper routing End-to-End QA Thinking (requirement/SIT/edge-case analysis,
+  5-tier topological business-flow sequencing, 5-factor P0-P3 prioritization, risk severity matrix),
+  Phase 0 project onboarding, static endpoint-to-UI mapping, and 5-layer test authoring /
+  coverage gap audit to the self-contained qa-agent-kit/ templates.
+---
+
+# QA Planning, Onboarding & Coverage Audit (Thin Antigravity Wrapper)
+
+All rules and procedures live in the self-contained `qa-agent-kit/` directory (zero dependency on external hub or sibling repository skill folders). Route by task:
+
+1. **Always start with:** `qa-agent-kit/core/00-qa-principles.md` and `qa-agent-kit/adapter/project-profile.md`.
+2. **Requirement/SIT Analysis, Flow Sequencing & Prioritization (`P0–P3` / Waves 1–4, Risk Severity `S1–S4`):** Execute `qa-agent-kit/core/04-core-qa-thinking.md` + `qa-agent-kit/adapter/project-domain-map.md`.
+3. **New Project Onboarding (Phase 0) & Static Endpoint-to-UI Mapping (`endpoint-ui-map/`):** Execute `qa-agent-kit/core/05-project-onboarding.md` + `qa-agent-kit/adapter/project-domain-map.md` §1. **Mandatory Gate on New Automation Projects:** Always ask first whether the user wants **(1) Pure E2E Playwright (`@playwright/test` + POM/Fixtures)**, **(2) Playwright + Cucumber BDD**, or **(3) Hybrid**, then seed `adapter/project-profile.md` from `qa-agent-kit/templates/`.
+4. **Test Authoring, 5-Layer Coverage Gap Audit & Anti-Shallow Hardening:** Execute `qa-agent-kit/core/06-test-authoring-and-audit.md` + `qa-agent-kit/adapter/project-testing-patterns.md` (read its **Quick Index** first, search by exact heading text, and open only the matching pattern section rather than loading the entire file; verify via `qa-agent-kit/core/02-qa-release-check.md` before reporting done).
+5. **Script-First Live DOM Discovery & Capture (No Playwright MCP Loop):** Execute `qa-agent-kit/core/07-script-first-browser-runner.md` using `node qa-agent-kit/scripts/capture-flow.mjs` (`--discover`, `--flow`, `probe`, `_network.json`, `_console.json`).
+
+*Consolidates `endpoint-ui-mapping`, `business-flow-sequencing`, `bdd-coverage-gap-audit`, and anti-shallow testing patterns (full attribution in `qa-agent-kit/README.md`).*

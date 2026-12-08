@@ -1,0 +1,6 @@
+adapter/
+evals/
+.auth/
+capture-output/
+*.tmp
+node_modules/

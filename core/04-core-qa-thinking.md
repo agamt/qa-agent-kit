@@ -1,0 +1,84 @@
+# 04 — Core QA Thinking: Domain Analysis, Flow Sequencing & Prioritization (Portable Core)
+
+Universal QA thinking module covering requirement/edge-case analysis, SIT design, topological business-flow sequencing, automation prioritization, and risk scoring. Works independently of any specific test framework or application stack.
+
+## 1. Requirement, Edge-Case & SIT Analysis
+
+Before writing test cases or automation for any feature:
+
+1. **Ground Intent in Code & Specs:** If a ticket or AC exists, verify it against the real route, component, DTO/schema, and API handler. If no ticket exists, read the actual implementation first, summarize observed behavior, and ask one focused clarifying question only where behavior is ambiguous or contradicts domain invariants.
+2. **Name Domain Anti-Goals:** Explicitly list what constitutes a severe failure even if the UI appears to work (financial/calculation accuracy, stock/inventory integrity, status state-machine violations, RBAC/permission leaks, silent data loss).
+3. **Cover Core SIT Dimensions:**
+   - **Happy Path & State Transitions:** End-to-end persistence across UI, API, DB, and downstream screens.
+   - **Boundary & Format Guards:** Empty required inputs, min/max length, numeric/date bounds (`start >= end`, negative/zero amounts, future dates), whitespace/case normalization, invalid file MIME/size.
+   - **Data Integrity Guards:** Duplicate key rejection (on both Create and Update) and Foreign-Key / In-Use protection on Delete.
+   - **Role & Permission Boundaries:** Positive access for authorized roles and negative rejection for unauthorized personas.
+   - **Cross-Screen Reflection (Two-Way):** Verify both **Create/Update reflection** and **Delete/Deactivate reversion** on every downstream consumer screen or report.
+
+## 2. The 5-Tier Topological Business-Flow Dependency Model
+
+Never let sidebar layout or alphabetical filename sorting dictate test execution order or documentation order. Every screen or feature belongs to one of five dependency tiers executed top-down:
+
+| Tier | Layer | Identification Rule |
+|---|---|---|
+| **Tier 1** | **System, Auth & Access Foundation** | Login, global system parameters, RBAC/role mapping, workflow approver routing. Unblocks all downstream features. |
+| **Tier 2** | **Content & Reusable Assets** | Media galleries, email/notification templates, reusable CMS assets consumed by workflows. |
+| **Tier 3A** | **Master Data — Base Entity (Parent)** | Create/Edit form calls **no** domain lookup/dropdown endpoint (e.g., `/dropdown`) or only static lookups. Must run first. |
+| **Tier 3B** | **Master Data — Child Entity** | Form calls **one** Tier 3A parent lookup endpoint (e.g., `/dropdown`). Must follow its parent. |
+| **Tier 3C** | **Master Data — Bridge / Mapping / Rule** | Joins or restricts entities by calling `>= 2` parent lookup endpoints (e.g., `/dropdown`) or attaching compliance/business rules. Must follow all parent entities. |
+| **Tier 4** | **End-User / Transactional Journeys** | Public or authenticated user workflows that read Tier 1–3 configurations and generate transactional records. |
+| **Tier 5** | **Operations, Monitoring & Reports** | Operational dashboards, approval/fulfillment actions, CSV/Excel exports, and audit/scheduler reports reading or mutating Tier 4 records. |
+
+**Runner Sequencing Rule:** Never rely on alphabetical folder globs when dependencies exist:
+- **Pure `@playwright/test`:** Express cross-tier dependencies using `projects` with `dependencies` (and `teardown`) in `playwright.config.ts`, and use `test.describe.serial` only for inherently stateful intra-feature lifecycles.
+- **Cucumber BDD:** Declare an explicit topologically ordered `paths` array inside multi-feature profiles in the runner config.
+
+## 3. 5-Factor Automation Prioritization Matrix (Waves 1–4)
+
+Score candidate features or backlogs on a 1–5 scale across five weighted factors:
+
+| Factor | Weight | Score `5` (Highest) | Score `3` (Medium) | Score `1` (Lowest) |
+|---|---:|---|---|---|
+| **F1 — Business & Financial Criticality** | 30% | Direct revenue/money, stock, reimbursement, or Auth/RBAC gatekeeper | Core user workflow or engagement lifecycle | Static lookup or passive informational screen |
+| **F2 — Topological Unblocking Power** | 25% | Base/Parent entity read by `>= 3` downstream dropdowns, screens, or reports | Entity/Bridge read by 1–2 downstream screens | Leaf report with 0 downstream consumers |
+| **F3 — Usage Frequency & Visibility** | 20% | High-traffic user journey or daily operational screen | Periodic config or weekly operational report | Rare/annual admin or diagnostic screen |
+| **F4 — Technical & Regression Hazard** | 15% | Raw SQL aggregations, async queues/webhooks, multi-step state machines, cross-service proxies | Standard CRUD with FK/In-Use guards or cascading dropdowns | Simple single-table CRUD or basic list |
+| **F5 — Automation ROI & Effort Saved** | 10% | Multi-screen E2E chain tedious/error-prone to test manually | Standard full CRUD + validation screen | Single-action read-only screen |
+
+**Formula:** `Priority Score = 0.30*F1 + 0.25*F2 + 0.20*F3 + 0.15*F4 + 0.10*F5`
+
+**Priority Tiers & Waves:**
+- **`P0 — Critical` (`4.20–5.00`) / Wave 1:** Smoke/PR gate — auth gatekeepers, core base master data, primary revenue/domain happy paths.
+- **`P1 — High` (`3.40–4.19`) / Wave 2:** Nightly/main gate — bridge/rule configs, secondary lifecycles, state-mutating operational reports.
+- **`P2 — Medium` (`2.50–3.39`) / Wave 3:** Full regression — read/export reports, secondary community/profile flows, templates.
+- **`P3 — Low` (`1.00–2.49`) / Wave 4:** Release candidate / on-demand — low-frequency admin configs and diagnostic logs.
+
+**Golden Topological Constraint:** Within any dependency chain, **topological order overrides raw score** — never automate or execute a child/report screen before its parent setup and seed contract are stable.
+
+## 4. 4-Level Risk Severity Matrix (`S1–S4`: Impact x Likelihood x Blast Radius)
+
+Use **`S1–S4`** strictly for **Risk / Defect Severity** (keeping **`P0–P3` / Wave 1–4** reserved exclusively for Automation Prioritization in Section 3 so reports never mix priority and severity).
+
+**Blast Radius Scale:**
+- **Wide (`>= 3` downstream consumers):** Affects multiple modules, shared auth/payment infrastructure, or blocks downstream test tiers.
+- **Cross-Screen (`1–2` downstream consumers):** Affects one or two dependent screens, dropdowns, or reports.
+- **Isolated (`0` downstream consumers):** Contained within a single screen or leaf report.
+
+| Severity | Impact x Likelihood | Typical Blast Radius & Triggers | Action Timing |
+|---|---|---|---|
+| **`S1 — Critical (Blocker)`** | `High x High` | **Wide (`>= 3`):** Payment/financial errors, auth/RBAC bypass, suite-blocking state pollution, or raw-SQL crashes. | Fix immediately before any lower severity. |
+| **`S2 — High`** | `High x Medium`, `Medium x High`, or `High x Low` *(with Wide blast radius)* | **Cross-Screen (`1–2`) or high-impact rare failure:** Missing two-way cross-screen reflection, missing `In-Use`/`Duplicate` guards, broken core lifecycle transitions, or catastrophic edge cases (e.g., double-charge). | Fix immediately after `S1`. |
+| **`S3 — Medium`** | `Medium x Medium`, `Medium x Low`, `High x Low` *(Isolated)*, or `Low x High` | **Isolated (`0`):** DTO boundary/format omissions, secondary search columns, pagination/cancel dialog gaps, or frequent minor UX annoyances. | Fix during standard feature hardening. |
+| **`S4 — Low`** | `Low x Medium` or `Low x Low` | **Isolated (`0`):** Cosmetic formatting, non-critical sort hygiene, or minor cleanup with zero downstream impact. | Fix last or backlog. |
+
+## 5. Business Defect & TBC Reporting Standard
+
+When reporting a confirmed `Bug PRD` or `TBC` to developers or product owners (per `00-qa-principles.md` §3), include strictly:
+1. **Classification:** `Bug PRD` (all 3 checks passed) or `TBC` (rule confirmation needed).
+2. **Observed vs Expected:** Exact symptom, API request/response status + body, and affected screen/flow.
+3. **Reproduction Steps:** Minimal deterministic steps and environment/persona context.
+4. **Code Path & Blast Radius:** Exact production `file:line` (read-only) and downstream consumers impacted.
+5. **Open Question (for `TBC` only):** Single concrete business-rule question needed to close ambiguity.
+
+---
+*Consolidated from `business-flow-sequencing` (skill & steering) and `bdd-coverage-gap-audit` §6 (Risk Matrix).*
