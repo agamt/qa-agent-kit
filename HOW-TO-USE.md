@@ -10,7 +10,7 @@
 |---|---|---|
 | `core/00..07` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, authoring/audit, dan script-first browser runner | **Portabel** (jangan diubah per project) |
 | `adapter/project-*.md` | Profil repo, command lokal, *lessons learned*, domain map, dan pola testing khusus project aktif | **Per-Project** (gitignored by default) |
-| `templates/` | Starter template untuk membuat `adapter/project-profile.md` & `project-lessons.md` di project baru | **Portabel** |
+| `templates/` | Starter template untuk membuat `adapter/project-profile.md` & `project-lessons.md` di project baru, plus `templates/adapters/` (adapter sintaks per framework, mis. `playwright.md`) | **Portabel** |
 | `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `run-qa-checks`, `capture-flow`, `sync-wrappers`) | **Portabel** |
 | `wrappers/antigravity/` | Rule & skill tipis (*SSOT*) yang disinkronkan ke `.agents/` | **Portabel** |
 
@@ -28,12 +28,12 @@ Jika Anda membawa `qa-agent-kit` ke repository/project baru:
    ```
 3. **Jalankan Phase 0 Onboarding** (`core/05-project-onboarding.md`):
    - Minta agent melakukan *read-only discovery* struktur workspace.
-   - Jika project automation baru, agent akan menanyakan track terlebih dahulu:
-     1. **Pure E2E Playwright** (`@playwright/test` + POM + Fixtures)
-     2. **Playwright + Cucumber BDD** (`.feature` + Step Definitions)
-     3. **Hybrid**
+   - Jika project automation baru, agent akan menjalankan **Stack Gate** (`Q1–Q3`) terlebih dahulu:
+     1. **Q1 (Layers):** Target layer (`UI Web`, `API`, `Mobile`)
+     2. **Q2 (Framework):** Target framework (`Playwright` punya adapter bawaan `templates/adapters/playwright.md`; framework lain memicu Human Gate untuk membuat adapter)
+     3. **Q3 (Jika Playwright):** **(1) Pure E2E Playwright (`@playwright/test` + POM + Fixtures)**, **(2) Playwright + Cucumber BDD (`.feature` + Step Definitions)**, atau **(3) Hybrid**
    - Seed `qa-agent-kit/adapter/project-profile.md` dan `qa-agent-kit/adapter/project-lessons.md` dari folder `templates/`.
-   - Untuk project **Pure E2E Playwright** baru, agent juga menyalin `templates/.env.example` ke `.env.example` & `.env` (isi `BASE_URL`, `BROWSER`, `HEADLESS`, `TEST_USERNAME`, `TEST_PASSWORD`, serta kontrol report `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`; jika `HEADLESS=false`, browser otomatis dibuka *maximized*).
+   - Untuk project baru, agent juga menyalin `templates/.env.example` ke `.env.example` & `.env` (isi `TARGET_ENV`, `BASE_URL`, `API_URL`, `AUTH_MODE`, `TEST_USERNAME`, `TEST_PASSWORD`, `API_TOKEN`, `ALLOW_MUTATION`, `TEST_RUN_ID`, `TIMEZONE`, `LOCALE`, `RETRIES`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`, serta key adapter seperti `BROWSER`, `HEADLESS`, `VIEWPORT=1366x768`, `WORKERS`; profil eksekusi terkunci `1366x768` lokal = CI).
 4. **Verifikasi kesiapan** dengan snapshot 1 perintah:
    ```powershell
    node qa-agent-kit/scripts/qa-snapshot.mjs
@@ -99,7 +99,7 @@ Saat butuh selector akurat dari UI live atau diagnosis `CAT-3B` yang membandel:
 | Skrip | Kapan Dipakai | Contoh Penggunaan |
 |---|---|---|
 | `qa-snapshot.mjs` | Cold-start di awal sesi untuk orientasi workspace (<= 1.5 KB) | `node qa-agent-kit/scripts/qa-snapshot.mjs` |
-| `parse-playwright-json.mjs` | Membaca hasil `@playwright/test --reporter=json` tanpa memuat JSON mentah | `node qa-agent-kit/scripts/parse-playwright-json.mjs <path-to-results.json>` |
+| `parse-playwright-json.mjs` | Membaca hasil `@playwright/test --reporter=json` tanpa memuat JSON mentah | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file <path-to-results.json>` |
 | `run-qa-checks.mjs` | Menjalankan beberapa static check/dry-run dalam 1 perintah | `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast "<cmd1>" "<cmd2>"` |
 | `capture-flow.mjs` | Live DOM discovery, flow capture, dan `probe` selector | `node qa-agent-kit/scripts/capture-flow.mjs --discover --url <url>` |
 | `sync-wrappers.mjs` | Sinkronisasi wrapper ke `.agents/` dan cek parity SHA-256 | `node qa-agent-kit/scripts/sync-wrappers.mjs --check` |
@@ -109,7 +109,7 @@ Saat butuh selector akurat dari UI live atau diagnosis `CAT-3B` yang membandel:
 ## 6. Guardrail Penting & Yang Dilarang
 
 1. **Zero-Production-Touch:** Dilarang mengedit kode aplikasi produksi atau folder bersama tim yang dikecualikan di `adapter/project-profile.md`.
-2. **Forbidden Fixes:** Dilarang mengakali test agar hijau dengan `waitForTimeout`, `{ force: true }`, melemahkan assertion, menelan error (`catch(() => {})`), atau menyembunyikan retry.
+2. **Forbidden Fixes:** Dilarang mengakali test agar hijau dengan fixed sleep / forced interaction (lihat adapter framework), melemahkan assertion, menelan error (`catch(() => {})`), atau menyembunyikan retry.
 3. **Token Hygiene:** Jangan pernah membaca mentah file JSON report besar, HTML report, atau screenshot `.png` — selalu gunakan parser teks.
 4. **Bug PRD Gate:** Jangan langsung menyimpulkan bug aplikasi. Harus terbukti: *(1) bukan gap lokal/mock*, *(2) ada bukti `file:line` kode produksi*, dan *(3) aturan bisnisnya terkonfirmasi* (jika ragu, tandai **`TBC`**).
 5. **5 Canonical Status Labels:** Laporan akhir wajib memakai salah satu status: `Clean Pass`, `Pass with Findings`, `Fail`, `Blocked`, atau `Unavailable` (`Needs Human` adalah trigger eskalasi di `02-qa-release-check.md` §5, dijelaskan dalam bahasa awam terlebih dahulu).
@@ -126,3 +126,17 @@ Saat butuh selector akurat dari UI live atau diagnosis `CAT-3B` yang membandel:
   > "Lakukan 5-Layer Coverage Gap Audit untuk modul [nama modul] menggunakan `qa-planning-and-audit`, urutkan temuan berdasarkan S1–S4."
 - **Authoring 1 Wave (Orchestrator):**
   > "Kerjakan authoring Wave [N] untuk skenario [daftar skenario]. Ikuti Pre-Code Contract, verifikasi 1 spec terisolasi dulu sebelum folder gate, dan akhiri dengan qa-release-check."
+
+---
+
+## 8. Standar CI-First (Default v0.3)
+
+- **Pipeline Tier & Budget:**
+  - `@smoke` (`P0`): setiap PR / commit (`TARGET_ENV=ci` atau `local`), `<= 5` menit (blocking merge gate).
+  - `@critical` (`P1`): post-deploy ke staging (`TARGET_ENV=staging`), `<= 20` menit (blocking promotion gate).
+  - `@regression` (`P2–P3`): nightly / release candidate (sharded, blocking RC).
+- **Parallel-First & 3-Pattern Data Isolation (`core/06` §4):**
+  - *Shared Seed (Read-Only)* untuk read/list/search/report.
+  - *Unique Dynamic Data* (`<prefix>-<TEST_RUN_ID>-<worker>-<rand>`) untuk create.
+  - *Self-Provisioned* (setup via API -> mutate -> delete di teardown) untuk edit/delete/state transition.
+- **Human Gate untuk `@quarantine` & `@serial`:** Penambahan/penghapusan `@quarantine` (`issue:<id>`, `expires:<YYYY-MM-DD>`, maks 14 hari) maupun opt-in `@serial` wajib disetujui Human Gate (`core/00` §2, §6 C3/C6).

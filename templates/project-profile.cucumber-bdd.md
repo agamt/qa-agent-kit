@@ -1,6 +1,8 @@
 # Project Profile — `<project-name>` (Playwright + Cucumber BDD Starter Adapter)
 
 > **Runner Mode:** `cucumber-bdd` (Playwright + `@cucumber/cucumber` + Page Object Model)
+> **Framework Adapter:** `qa-agent-kit/templates/adapters/playwright.md` (Track B)
+> **Execution Mode:** `parallel` (default) | `serial` (opt-in — reason: `<...>`, approved: `<who/date>`)
 > Copy this file to `qa-agent-kit/adapter/project-profile.md` and fill in `<placeholders>` during Phase 0 onboarding (`../core/05-project-onboarding.md`).
 
 ## 1. Workspace Sub-Repo Map & Edit Policy
@@ -15,7 +17,7 @@
 ## 2. Shell & Environment Rules
 
 - Shell / OS: `<Windows PowerShell (npm.cmd / npx.cmd) | bash / zsh>`
-- Non-secret env keys to inspect (never print secrets or `auth-state*.json`): `AUTH_MODE`, `FRONTEND_URL`, `BO_URL`, `SOFT_ASSERT`.
+- Non-secret env keys to inspect (never print secrets or `auth-state*.json`): `TARGET_ENV`, `BASE_URL`, `API_URL`, `AUTH_MODE`, `ALLOW_MUTATION`, `TEST_RUN_ID`, `TIMEZONE`, `LOCALE`, `RETRIES`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`, `BROWSER`, `HEADLESS`, `VIEWPORT`, `WORKERS`, `SOFT_ASSERT`.
 - **Shared environment guard:** Ask before running mutating scenarios when `AUTH_MODE` points to a shared non-local environment.
 - **Concurrency lock:** `<e.g. 1 Playwright/Cucumber run at a time against shared in-memory backend>`
 
@@ -36,6 +38,10 @@
 - **Agent-owned local test server(s):** `<fill command, ports, readiness string, or "None">`
 - **User-owned dev server(s) (ask before touching):** `<e.g. frontend :5174, backoffice :5173>`
 - **Seed reset rule (`state_reset_command`):** `<restart in-memory server before final proof if earlier runs mutated seeds>`
+- **Mutation-allowed envs (`ALLOW_MUTATION=true`):** `<e.g. local, ci>`
+- **Cleanup/reset API:** `<endpoint or "None (per-test teardown)">`
+- **CI provider & tier triggers:** `<e.g. GitHub Actions: @smoke on PR, @critical on staging, @regression nightly>`
+- **Artifact retention:** `<e.g. 7 days on failure>`
 
 ## 5. Report Matching & Defect Tracking Rules
 
@@ -46,7 +52,7 @@
 
 ## 6. Framework Overrides & Precedence Rules
 
-- **Explicit topological `paths`:** Multi-feature profiles in `cucumber.cjs` must list `paths` in topological dependency order (Tier 1 -> Tier 5), never alphabetical directory globs.
+- **Explicit topological `paths`:** Required only for `@serial` profiles; parallel profiles use `parallel: N` (adapter §A11).
 - **Custom assertion / reporting wrappers:** `<document any custom validation-log expect wrapper or BasePage helpers that override generic Playwright rules>`
 - **Gherkin style precedence:** `<document whether project testing patterns override generic declarative-only rules>`
 

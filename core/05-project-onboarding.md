@@ -6,17 +6,19 @@ Read-only Phase 0 discovery procedure for entering any new project and generatin
 
 Whenever entering a new project or starting a new automation workspace, run read-only inspection first (start with `node qa-agent-kit/scripts/qa-snapshot.mjs` for a compact `<=1.5 KB` orientation) and populate `../adapter/project-profile.md`:
 
-0. **Mandatory Runner-Mode Gate (ASK FIRST on New Automation Projects):**
-   - **If starting a new automation suite (no existing test runner yet):** You **MUST** ask the user before scaffolding folders or generating `adapter/project-profile.md`:
-     > *"Untuk project automation baru ini, kamu mau pakai mode mana: **(1) Pure E2E Playwright (`@playwright/test` + POM/Fixtures)**, **(2) Playwright + Cucumber BDD (`.feature` + steps)**, atau **(3) Hybrid (keduanya)**?"*
-   - **If onboarding an existing repository:** Detect the active runner from `package.json` (`@playwright/test` vs `@cucumber/cucumber`), report what was found, and confirm whether to stay on that mode or add a parallel track.
-   - Seed `../adapter/project-profile.md` from the matching starter template in `../templates/` (`project-profile.playwright-test.md` or `project-profile.cucumber-bdd.md`) and seed `../adapter/project-lessons.md` from `../templates/project-lessons.md`.
-   - **For new Pure `@playwright/test` (or Hybrid) projects:** Also copy `../templates/.env.example` to `<e2e-dir>/.env.example` and create `<e2e-dir>/.env` if missing (never overwrite an existing `.env`, and ensure `.env` and report output folders are in `.gitignore`). Configure `playwright.config.ts` to load `.env` (`BASE_URL`, `BROWSER`, `HEADLESS`, `TEST_USERNAME`, `TEST_PASSWORD`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`), launch maximized when `HEADLESS=false` (`viewport: null` without fixed `deviceScaleFactor`, plus `launchOptions: { args: ['--start-maximized'] }` for Chromium), and build the `reporter` array dynamically from `REPORT_ENABLED` and `REPORT_TYPES`.
-   - **If Hybrid mode is chosen:** Combine the command and convention sections from both starter templates into one `project-profile.md`, keep tracks in separate folders (e.g., `tests-e2e/` for `@playwright/test` and `bdd/` for Cucumber) with separate runner configs, and run the applicable verification gate (`02-qa-release-check.md`) for every track touched by a change.
+0. **Mandatory Stack Gate (ASK FIRST on New Automation Projects):**
+   - **New project (no existing runner):** Ask in order before scaffolding:
+     - **Q1 (Layers):** Target layers in scope (`UI Web`, `API`, `Mobile`)?
+     - **Q2 (Framework):** Target automation framework? (`Playwright` has a bundled adapter in `../templates/adapters/playwright.md`; any other framework triggers Human Gate to author an on-demand adapter per §3).
+     - **Q3 (If Playwright):** *"Untuk project Playwright baru ini, kamu mau pakai mode mana: **(1) Pure E2E Playwright (`@playwright/test` + POM/Fixtures)**, **(2) Playwright + Cucumber BDD (`.feature` + steps)**, atau **(3) Hybrid (keduanya)**?"*
+   - **Existing repo:** Detect active framework/runner from manifests (`package.json`, `pom.xml`, `requirements.txt`, `build.gradle`, etc.), report findings, and confirm mode.
+   - **Seeding (All New Projects):** Copy `../templates/.env.example` to `<test-dir>/.env.example` and create `.env` if missing (never overwrite `.env`; ensure `.env`, `.auth/`, and report dirs are gitignored). Seed `../adapter/project-profile.md` + `project-lessons.md` from `../templates/`, record `Framework Adapter: qa-agent-kit/templates/adapters/<framework>.md`, and configure runner per adapter §A3–A4 & §A9.
+   - **Universal Env Keys (`00-qa-principles.md` §6 C2):** `TARGET_ENV`, `BASE_URL`, `API_URL`, `AUTH_MODE`, `TEST_USERNAME`, `TEST_PASSWORD`, `API_TOKEN`, `ALLOW_MUTATION`, `TEST_RUN_ID`, `TIMEZONE`, `LOCALE`, `RETRIES`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR` (adapter-specific keys live in the adapter).
+   - **If Hybrid mode is chosen:** Combine the command and convention sections from both starter templates into one `project-profile.md`, keep tracks in separate folders with separate runner configs, and run the applicable verification gate (`02-qa-release-check.md`) for every track touched by a change.
 
 1. **Map Repo Topology:** Identify whether the workspace is a single repo, monorepo, or multi-root multi-repo workspace. Record exact repo boundaries and which paths are **Forbidden (Production / Shared Team)** vs **Allowed (Test / Harness)**.
 2. **Extract Real Scripts (`package.json` / build configs):** Record exact commands for static typecheck, read-only lint/format (flag any script with `--fix`/`--write` so it is never used as a check), unit/contract tests, dry-run/step validation, targeted E2E runs, and text failure parsers.
-3. **Identify Auth, Env & Server Ownership:** Record non-secret env keys that switch behavior (local/mock vs staging/SSO), local ports, server startup/restart rules, and single-run concurrency locks.
+3. **Identify Auth, Env & Server Ownership:** Record non-secret env keys that switch behavior (local/mock vs staging/SSO), local ports, server startup/restart rules, and single-run concurrency locks. Record CI provider, tier-to-trigger mapping (`04-core-qa-thinking.md` §6), mutation-allowed envs (`ALLOW_MUTATION=true`), cleanup/reset API availability, and Execution Mode (`parallel` default | `serial` opt-in + reason).
 4. **Lock Framework Overrides:** Document any project-specific test helpers, custom assertion/reporting wrappers, or style precedence rules that override generic skill defaults.
 5. **Initialize Standardized Layer 2 Adapter Files (`../adapter/project-*.md`):** Always keep the 4 uniform adapter filenames across projects so core docs and tool wrappers never need path edits:
    - `project-profile.md` (repo boundaries, commands, overrides)
@@ -91,6 +93,15 @@ Place next to the QA project's `package.json` (paths resolved relative to the co
 2. **Query Before Authoring Tests:** Read `_by-page-*.md` / `_by-widget.md` to know exact routes and APIs before touching test code; skip UI tests for verified headless routes (`_unmapped.md` Section 1).
 3. **Audit Drift Before Running E2E:** Check `_unmapped.md` Section 2 first — frontend URLs with no matching backend route are integration defects.
 4. **Plan Cross-Screen Seeds & Hazards:** Read `_by-table.md` before writing seeds so fixtures satisfy every downstream Reader screen and every raw-SQL/queue/webhook hazard is emulated in local test harnesses.
+
+## 3. Framework Adapter Contract
+
+A framework adapter translates portable `core/` contracts into concrete syntax for one automation framework (**syntax only, never principles**). Target `<= 150` lines at `../templates/adapters/<framework>.md`.
+
+Required headings in order:
+`A1 Command Map` · `A2 Tag Syntax & Tier Selection` · `A3 Env Loading & Multi-Target Config` · `A4 Fixed Execution Profile` · `A5 Auth Strategy (Programmatic + Session Reuse)` · `A6 Data Isolation Helpers (Setup / Teardown)` · `A7 Waits, Allowed & Forbidden APIs` · `A8 Retry & Quarantine Config` · `A9 Artifact-on-Failure & Reporters` · `A10 CI Job Matrix` · `A11 Runtime / DOM Hygiene Syntax`.
+
+v0.3 bundles `playwright.md` (covering Track A `@playwright/test` and Track B Cucumber BDD). Adapters for other frameworks (Cypress, Appium, Selenium, Pytest/API, etc.) are authored on demand via Human Gate using `playwright.md` as structural reference.
 
 ---
 *Consolidated from `endpoint-ui-mapping` (skill & steering) and Antigravity SOP Phase 0.*
