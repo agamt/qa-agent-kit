@@ -17,6 +17,19 @@ Before writing test cases or automation for any feature:
    - **API Contract & Boundary Hygiene (Shift-Left):** Verify HTTP status semantics (`400` vs `401`/`403` vs `404` vs `409` Duplicate vs `422` Validation), consistent error response schema, pagination/filter bounds (`page <= 0`, `limit > max`, invalid `sort`), and idempotency/double-submit protection on mutating or payment endpoints.
    - **Cross-Screen Reflection (Two-Way):** Verify both **Create/Update reflection** and **Delete/Deactivate reversion** on every downstream consumer screen or report.
 
+### 1.1 Transaction Impact Tracing & Data Lineage (Universal)
+
+For every transactional action (e.g., submit, approve/reject, earn/redeem, checkout/pay, cancel/void/refund/return, expire/reprocess), trace where the data enters, transforms, and is consumed — and validate all four lineage checkpoints:
+
+1. **Upstream Rules & Inputs:** Identify every master config or business rule read during execution (rates, tiers, eligibility, quotas, pricing/currency, blacklists) and verify the transaction honors active rules.
+2. **Primary State & Ledger Mutation:** Validate the exact state-machine transition, audit fields (`createdAt`/`updatedAt`/actor), and primary atomic delta (points/wallet balance, stock/inventory, amount).
+3. **Downstream Consumers & Side Effects:** Trace every surface where the transaction flows and assert consistency:
+   - *Balances, Quotas & Counters:* Member points/tier progress, remaining stock/reward quota, dashboard counters.
+   - *User History & Detail Views:* Transaction history list, detail drawer/modal, status timeline.
+   - *Backoffice Operations & Reports:* Approval/fulfillment queues, summary & detail reports, CSV/Excel exports, and scheduled/async jobs.
+   - *Notifications & External Callbacks:* Emails, in-app notifications, webhooks, or reconciliation records.
+4. **Reversal / Compensation Lineage (Two-Way):** Whenever a transaction is **cancelled, rejected, voided, refunded, or returned**, re-verify every affected downstream consumer in Step 3 to confirm accurate reversion (zero orphaned records, stale balances, or double-reversal).
+
 ## 2. The 5-Tier Topological Business-Flow Dependency Model
 
 Never let sidebar layout or alphabetical filename sorting dictate test execution order or documentation order. Every screen or feature belongs to one of five dependency tiers executed top-down:

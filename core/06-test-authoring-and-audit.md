@@ -20,9 +20,10 @@ Audit any feature, module, or test suite systematically across five layers:
 1. **Layer 1 — Unit Test & DTO / Schema SSOT:**
    - Cross-check backend unit tests, API contracts/OpenAPI specs, and DTO/validation schemas against E2E scenarios.
    - Verify coverage of: CRUD happy paths, Duplicate Guards on **both Create and Update**, whitespace/case normalization, In-Use / FK Delete Guards, numeric/string/date boundaries, workflow state-transition guards, API contract boundaries (status code semantics, pagination/sort bounds, idempotency), and RBAC/security abuse cases (IDOR, injection payloads, upload spoofing, tagged so live SSO runs stay clean).
-2. **Layer 2 — Static Endpoint & Two-Way Cross-Screen Reflection:**
-   - Using `endpoint-ui-map/` (per `05-project-onboarding.md`), verify every direct/shared screen endpoint (including exports, nested detail tabs, cancel/return actions) is exercised.
+2. **Layer 2 — Static Endpoint, Transaction Lineage & Two-Way Cross-Screen Reflection:**
+   - Using `endpoint-ui-map/` (per `05-project-onboarding.md`), verify every direct/shared screen endpoint (including exports, nested detail tabs, cancel/void/return actions) is exercised.
    - Verify **two-way reflection** across `_by-table.md` Readers: both Create/Update reflection AND Delete/Deactivate reversion on downstream dropdowns, widgets, or reports.
+   - For transactional flows, trace and validate the full **Transaction Impact & Data Lineage** (`04-core-qa-thinking.md` §1.1): upstream rules -> primary state/ledger mutation -> every downstream consumer (balances/quotas/counters, history, BO reports/exports, notifications) -> accurate reversal on cancel/reject/void/refund/return.
 3. **Layer 3 — UI Component & Interaction Completeness:**
    - **Standard CRUD / Config Screens (12-Point Baseline):**
      1. Heading, action button availability, and exact per-column headers.
