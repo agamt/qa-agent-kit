@@ -4,7 +4,7 @@ Read-only Phase 0 discovery procedure for entering any new project and generatin
 
 ## 1. Phase 0: Pre-Flight Workspace Discovery (`0 files edited`)
 
-Whenever entering a new project or starting a new automation workspace, run read-only inspection first and populate `../adapter/project-profile.md`:
+Whenever entering a new project or starting a new automation workspace, run read-only inspection first (start with `node qa-agent-kit/scripts/qa-snapshot.mjs` for a compact `<=1.5 KB` orientation) and populate `../adapter/project-profile.md`:
 
 0. **Mandatory Runner-Mode Gate (ASK FIRST on New Automation Projects):**
    - **If starting a new automation suite (no existing test runner yet):** You **MUST** ask the user before scaffolding folders or generating `adapter/project-profile.md`:

@@ -24,6 +24,6 @@ Record only confirmed project-specific quirks (navigation, async shifts, modals,
 
 ## 3. Rolling Lessons Log
 
-Append new high-value patterns here using `../core/03-lessons-and-review.md` format (`- [Module] | [Env/Harness | UI/DOM | Triage] | <Symptom> :: <Root Cause & Proven Fix> | <YYYY-MM-DD>`), and review periodically:
+Append new high-value patterns here using `../core/03-lessons-and-review.md` format (`- [Module] | [Env/Harness | UI/DOM | Triage | Missed-Case] | <Symptom or Blind-Spot Trigger> :: <Root Cause, Proven Fix, or Mandatory Check> | <YYYY-MM-DD>` — 1 sanitized line, no PII/secrets), and review periodically:
 
 - *(No entries yet.)*

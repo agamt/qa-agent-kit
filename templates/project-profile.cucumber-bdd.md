@@ -25,6 +25,7 @@
 - **Format / Lint check (read-only — never `--fix`/`--write`):** `npx prettier --check <changed files>`
 - **Step binding dry-run:** `npm run test:dry -- -p <profile>` (must report `0` undefined and `0` ambiguous steps)
 - **Targeted scenario / profile run:** `npm run test:<profile>` or `npm run test:<profile> -- --name "<scenario>"` (never invoke `cucumber-js <file>` without `--profile` if `default` defines full-suite paths)
+- **Flakiness proof (`repeat_command` — `Senior Rigor Track`):** `<e.g. run targeted scenario 2x back-to-back after state_reset_command>`
 - **Text-only failure parser:** `npm run report:failures` (never read raw `reports/json/*.json`, `screenshots/*.png`, or `reports/html/**`)
 - **Script-first live DOM discovery:** `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>" --out "<temp-dir>"`
 - **Endpoint-to-UI map refresh (if configured):** `npm run map:endpoints`
@@ -34,7 +35,7 @@
 
 - **Agent-owned local test server(s):** `<fill command, ports, readiness string, or "None">`
 - **User-owned dev server(s) (ask before touching):** `<e.g. frontend :5174, backoffice :5173>`
-- **Seed reset rule:** `<restart in-memory server before final proof if earlier runs mutated seeds>`
+- **Seed reset rule (`state_reset_command`):** `<restart in-memory server before final proof if earlier runs mutated seeds>`
 
 ## 5. Report Matching & Defect Tracking Rules
 

@@ -1,14 +1,25 @@
 # 06 — Test Authoring, Coverage Gap Audit & Anti-Shallow Patterns (Portable Core)
 
-Framework-agnostic methodology for auditing existing test suites for blind spots, authoring high-signal regression scenarios, and enforcing anti-shallow assertions. Pair with `../adapter/project-profile.md` for project-specific wrappers and style overrides. When consulting `../adapter/project-testing-patterns.md`, **read its Quick Index first**, locate the exact heading text, and open only the matching pattern section rather than loading the entire file.
+Framework-agnostic methodology for auditing existing test suites for blind spots, authoring high-signal regression scenarios, and enforcing anti-shallow assertions. Pair with `../adapter/project-profile.md` for project-specific wrappers and style overrides. Always scan `../adapter/project-lessons.md` (especially `Missed-Case` and runtime pitfalls) before designing new test cases. When consulting `../adapter/project-testing-patterns.md`, **read its Quick Index first**, locate the exact heading text, and open only the matching pattern section rather than loading the entire file.
+
+## 0. Plan vs Execute, Wave Boundary & Pre-Code Atomic Contract
+
+- **Plan vs Execute Split:** Keep **Plan/Audit** (gap list, Pre-Code Contract, concrete per-file task list) separate from **Execute** (patch in safe order -> verify **1 isolated spec/scenario** first before running any folder/tier gate).
+- **1 Wave = 1 Chat Session:** After completing and verifying a wave via `02-qa-release-check.md`, run `session-handoff` and start a fresh chat before starting the next wave.
+
+Before authoring new `P0/P1` (`S1/S2`) scenarios or major refactors (`Senior Rigor Track` only — skip for 1-line locator/data tweaks or `P2–P3` / `Fast Track` work), write a concise **4-line Pre-Code Contract**:
+1. **Break Target ("Name the Break"):** Concrete production defect that would make this test fail.
+2. **Seed / Isolation Plan:** Exact synthetic seed/fixture source and cleanup/reset guarantee.
+3. **Strict Locator Source:** Verified app source or `capture-flow.mjs --discover` selector (no `.first()`/`.nth()` unless ordered list).
+4. **Expected Final State:** Observable UI + API/reload persistence proof.
 
 ## 1. 5-Layer Coverage Gap Audit Matrix
 
 Audit any feature, module, or test suite systematically across five layers:
 
 1. **Layer 1 — Unit Test & DTO / Schema SSOT:**
-   - Cross-check backend unit tests and DTO/validation schemas against E2E scenarios.
-   - Verify coverage of: CRUD happy paths, Duplicate Guards on **both Create and Update**, whitespace/case normalization, In-Use / FK Delete Guards, numeric/string/date boundaries, workflow state-transition guards, and RBAC/multi-persona isolation (tagged so live SSO runs stay clean).
+   - Cross-check backend unit tests, API contracts/OpenAPI specs, and DTO/validation schemas against E2E scenarios.
+   - Verify coverage of: CRUD happy paths, Duplicate Guards on **both Create and Update**, whitespace/case normalization, In-Use / FK Delete Guards, numeric/string/date boundaries, workflow state-transition guards, API contract boundaries (status code semantics, pagination/sort bounds, idempotency), and RBAC/security abuse cases (IDOR, injection payloads, upload spoofing, tagged so live SSO runs stay clean).
 2. **Layer 2 — Static Endpoint & Two-Way Cross-Screen Reflection:**
    - Using `endpoint-ui-map/` (per `05-project-onboarding.md`), verify every direct/shared screen endpoint (including exports, nested detail tabs, cancel/return actions) is exercised.
    - Verify **two-way reflection** across `_by-table.md` Readers: both Create/Update reflection AND Delete/Deactivate reversion on downstream dropdowns, widgets, or reports.
@@ -26,7 +37,12 @@ Audit any feature, module, or test suite systematically across five layers:
      10. Edit modal Cancel, happy path (including boolean toggles & audit timestamp mutation), and Duplicate-on-Update guard.
      11. Delete Cancel confirmation, In-Use guard (if applicable), and Confirm Delete + post-delete search audit (`rowCount === 0`).
      12. Cross-screen reflection + invisible state recovery/cleanup.
-   - **Operational / Report Screens (6-Point Baseline):** Heading/filters/headers, initial seeded rows & pagination, filter by each criterion + Reset (`Snapshot-and-Compare`), non-matching empty state, Export (CSV/Excel API success + download trigger), and operational write actions (expandable detail tabs, confirm/restock, return, cancel, reprocess date validation).
+   - **Operational / Report Screens (5-Layer Report Baseline):**
+     1. *Full Column Headers & Controls:* Verify heading, filter controls, and **all** configured column headers (scrolling horizontally when tables/grids are virtualized).
+     2. *Pagination, Filtering & Reset:* Verify initial seeded rows, pagination (Page 2 state retention on refresh), filter by each criterion + Reset (`Snapshot-and-Compare`), and non-matching empty state.
+     3. *Row-Level SSOT Mapping & Cross-Column Business Rules:* Query target records by unique key and assert exact identity, derived calculations/formulas, status fields, and **cross-column mutual exclusivity** (asserting both populated target columns AND empty/placeholder opposite columns across distinct record sources/types, plus parent-to-child field inheritance where applicable).
+     4. *Detail Modal / Drawer Content Parity & Operational Actions:* Verify that detail-view key-value rows match the selected table row (not just modal visibility), alongside operational write actions (nested detail tabs, confirm/restock, return, cancel, reprocess date validation).
+     5. *Exported CSV/Excel Content & Filter Parity:* Parse the downloaded export file, verify all backend export headers and filtered row alignment against active UI filters, while accounting for legitimate UI-vs-export format differences (e.g., UI placeholder `"-"` vs export `""`, and local/brand timezone vs UTC).
    - **End-User / Frontend Journeys:** Human menu navigation (avoid skipping menus via deep URLs unless testing query-param entries), consent/banner guards, scroll-before-interaction, form validation, conditional banners, and cross-screen reflection into user profile/history/admin reports.
 4. **Layer 4 — Assertion Quality & State-Isolation Hygiene:**
    - Zero-assertion steps are defects; every verification step must execute real assertions/logging.
@@ -69,6 +85,7 @@ Never rely on surface-level checks that still pass when core behavior breaks:
 7. **Per-Column Header & Human-Readable Logs:** Assert each table header column individually rather than loose container `toContainText`; log concrete human-readable pagination strings instead of raw regexes.
 8. **Real Binary Fixtures:** Use real fixture files with explicit MIME types for file upload tests.
 9. **Verified Selectors Only (Script-First Live DOM Check):** Never guess selectors. Read frontend source code first; when live DOM verification is needed, run `../scripts/capture-flow.mjs --discover` or `probe`/`dumpHtml` per `07-script-first-browser-runner.md` (with `_network.json` + `_console.json` checks and max 1x mechanism-correcting retry).
+10. **Report Data Integrity (5-Layer Report Pattern):** Never stop at checking row presence (`ID` exists), detail modal visibility, or exported filename. Always verify: (a) every column header including horizontally virtualized columns, (b) row-level field values and derived calculations against SSOT (seed/API/checkout input), (c) cross-column mutual exclusivity (both expected populated fields and expected empty/placeholder opposite fields), (d) detail modal/drawer key-value parity with the selected row, and (e) parsed exported CSV/Excel headers and filtered row content.
 
 ---
 
@@ -86,15 +103,26 @@ Apply the exact same 5-Layer audit, intra-feature ordering, and anti-shallow pri
   - Use explicit ordered `paths` per profile in runner config and verify 0 undefined/ambiguous bindings via dry-run / step-map check.
   - Respect project-specific assertion/logging wrappers declared in `../adapter/project-profile.md` (e.g. custom validation log wrappers).
 
-## 5. Audit & Authoring Output Format
+## 5. Token-Lean Adversarial Self-Review (`Senior Rigor Track` Only — Skip Small / `P2–P3` Changes)
+
+After drafting new `P0/P1` (`S1/S2`) test cases or scripts and **before** running `02-qa-release-check.md`, perform **1 single diff-only Adversarial Review pass** in the same session (no parallel subagents; leave syntax/type/dry-run checks to 0-token local scripts in `02`):
+
+1. **Coverage / Edge-Case Gap:** Check the draft against `../adapter/project-lessons.md` (`Missed-Case` entries) and domain anti-goals (`04` §1) — what realistic boundary, state transition, or permission edge case is still uncovered?
+2. **Anti-Flake & Selector Hygiene:** Confirm zero blind waits, zero `{ force: true }`, strict unique locators, and safe seed isolation.
+3. **Anti-Shallow Assertion Gate:** Answer honestly: *"If the backend/UI silently broke the core business rule, is this test guaranteed to fail?"*
+
+**Hard Cap:** Maximum **2 fix rounds** to resolve adversarial findings; if still blocked or ambiguous, stop and escalate (`Needs Human`).
+
+## 6. Audit & Authoring Output Format
 
 1. **Categorize Findings:** `Missing Scenario`, `Weak Assertion / False Positive`, `Seed / Mock Gap`, `State Pollution Risk`, or `Bug PRD Candidate`.
 2. **Sort by Risk Severity:** Order findings from `S1` (Critical) to `S4` (Low) using `04-core-qa-thinking.md` §4 (Impact, Likelihood, Blast Radius).
-3. **Patch in Safe Order (When Authorized):**
+3. **Concrete Repro Spec (For Proposed Test Cases / Missed Cases):** For every new scenario or missed-case proposal, state strictly: **AC / Contract Ref** (when working from PRD/OpenAPI/DTO), **Precondition**, **Synthetic Test Data** (no PII), **Deterministic Steps**, **Expected Result**, and (for `Senior Rigor Track`) **Evidence Mapping** (`Test Target -> RED/Can-Fail -> GREEN`).
+4. **Patch in Safe Order (When Authorized):**
    - Test harness seeds/mocks + fast contract tests first;
    - Verified selectors + Page Objects / fixtures second;
    - Spec files (`*.spec.ts`) or `.feature` + step definitions third;
    - Complete `02-qa-release-check.md` before reporting done.
 
 ---
-*Consolidated from `bdd-coverage-gap-audit`, `business-flow-sequencing` (intra-feature order), and generic anti-shallow principles from project anti-shallow testing patterns.*
+*Consolidated from `bdd-coverage-gap-audit`, `business-flow-sequencing` (intra-feature order), generic anti-shallow testing patterns, `IDEAS-senior-qa-rigor.md` (`100x-engineer-skill` adaptation — Pre-Code Atomic Contract & Adversarial Self-Check), and `Self-Improving-Missed-Cases-Loop` (Missed-Case pre-read, concrete repro spec, token-lean Adversarial Review).*

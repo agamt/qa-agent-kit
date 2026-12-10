@@ -25,7 +25,7 @@
 - **Format / Lint check (read-only — never `--fix`/`--write`):** `npx prettier --check <changed files>` / `npx eslint <changed files>`
 - **Test discovery & wiring check:** `npx playwright test --list`
 - **Focused proof run:** `npx playwright test <path/to/file.spec.ts> --grep "<test title>"`
-- **Flakiness proof (intermittent fixes):** `npx playwright test <path/to/file.spec.ts> --grep "<test title>" --repeat-each=3`
+- **Flakiness proof (`repeat_command` — `Senior Rigor Track` / intermittent fixes):** `npx playwright test <path/to/file.spec.ts> --grep "<test title>" --repeat-each=3`
 - **Tag / tier run:** `npx playwright test --grep "@smoke"` (or `--project=<tier-project>`)
 - **Text-only failure inspection:** Run `npx playwright test --reporter=json` (configured to write `test-results/results.json`), then inspect via `node qa-agent-kit/scripts/parse-playwright-json.mjs --file test-results/results.json` (never dump raw JSON/HTML reports or failure screenshots into LLM context).
 - **Script-first live DOM discovery:** `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"`
@@ -52,7 +52,7 @@
 
 - **Agent-owned local test server(s):** `<fill command, ports, readiness string, or "None">`
 - **User-owned dev server(s) (ask before touching):** `<e.g. frontend :5173, backend :3000>`
-- **Seed reset rule:** `<restart in-memory server | API reset endpoint | per-worker isolated test data>`
+- **Seed reset rule (`state_reset_command`):** `<restart in-memory server | API reset endpoint | per-worker isolated test data>`
 
 ## 6. Framework Conventions & Overrides
 

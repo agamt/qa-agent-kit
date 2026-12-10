@@ -13,6 +13,8 @@ Before writing test cases or automation for any feature:
    - **Boundary & Format Guards:** Empty required inputs, min/max length, numeric/date bounds (`start >= end`, negative/zero amounts, future dates), whitespace/case normalization, invalid file MIME/size.
    - **Data Integrity Guards:** Duplicate key rejection (on both Create and Update) and Foreign-Key / In-Use protection on Delete.
    - **Role & Permission Boundaries:** Positive access for authorized roles and negative rejection for unauthorized personas.
+   - **Security & Abuse-Case Baseline:** IDOR/BOLA (accessing or mutating another user/tenant's resource by ID), XSS/HTML/injection payloads in text and search inputs, expired/missing/revoked auth tokens, file upload MIME/extension/size spoofing, and sensitive data/PII/stack-trace leaks in API responses, console logs, or CSV/Excel exports.
+   - **API Contract & Boundary Hygiene (Shift-Left):** Verify HTTP status semantics (`400` vs `401`/`403` vs `404` vs `409` Duplicate vs `422` Validation), consistent error response schema, pagination/filter bounds (`page <= 0`, `limit > max`, invalid `sort`), and idempotency/double-submit protection on mutating or payment endpoints.
    - **Cross-Screen Reflection (Two-Way):** Verify both **Create/Update reflection** and **Delete/Deactivate reversion** on every downstream consumer screen or report.
 
 ## 2. The 5-Tier Topological Business-Flow Dependency Model

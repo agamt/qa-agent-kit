@@ -20,6 +20,7 @@ Select from the user's request and state the mode in one line:
 2. **Extract Diagnostics Text-Only:**
    - Run the project's parser command defined in `../adapter/project-profile.md`. Never read raw large JSON reports, HTML bundles, or `.png` screenshots.
    - Check both hard failures and soft-assert/bug findings (exit code `0` with soft-asserts is not a clean pass).
+   - Cross-check extracted hard failures and soft-assert findings against the project's known-defect tracker (defined in `../adapter/project-profile.md`) and any user-excluded known bugs; group known/tracked defects separately from new findings so high-priority new regressions stay visible.
 3. **Environment Preflight:**
    - Verify required local servers and auth state per `../adapter/project-profile.md`.
    - If the failure is `CAT-4` (connection refused, `401`/`403`, unexpected `/login` redirect): restart agent-owned local test servers if permitted, or report `Blocked` with exact user action required.
@@ -54,11 +55,12 @@ Select from the user's request and state the mode in one line:
    - **Compare Fired vs Expected API:** If a neighbor's API fired instead of the expected one, suspect async layout shift or locator collision. If no API fired, suspect disabled control, client-side validation, or JS error.
    - **Read App Source Before Changing Selectors:** Inspect frontend/widget source read-only to confirm exact classes, IDs, render guards, and success UX (alert vs modal vs redirect) before editing any locator. For live DOM diagnosis on stubborn `CAT-3B` failures, use `07-script-first-browser-runner.md` (`probe` / `dumpHtml` / `_network.json` — max 1x mechanism-correcting retry).
    - **Inspect Missing Response Bodies:** When reports log status without body, run a read-only `GET` probe (prefer `GET` so in-memory seeds are not mutated) or capture `request().postData()` + response via Playwright response listener.
+   - **Hypothesis-First Single-Probe RCA:** When suspecting a mock/API/ORM/DB parity gap (e.g., Prismock, `$queryRaw`, webhook), run **1** focused diagnostic `GET` probe or unit-test assertion printing the exact affected row/response body to prove or falsify the hypothesis immediately, instead of reading 5–10+ source files speculatively.
    - **Isolate Local ORM / Harness Bugs:** When a local `500` contradicts clean production service code, reproduce minimally at the mock/ORM unit-test layer before editing harness code.
 5. **Rank & Falsify Hypotheses:** Rank hypotheses by evidence strength and cheapest falsification check. Stop as soon as **one mechanism explains all observed evidence**. If 3 hypotheses are falsified without a proven cause, stop and report what was ruled out and what evidence is missing.
 6. **Apply the Bug PRD Gate:** If evidence points to production code, execute Section 3 of `00-qa-principles.md` (`Bug PRD` vs `TBC`).
 
-*Checkpoint:* **Analyze only** stops here. **Analyze then confirm** presents the fix plan and waits for approval.
+*Checkpoint:* **Analyze only** stops here. **Analyze then confirm** presents the fix plan and waits for approval. For **Orchestrator** handoff (`Analyze and fix`), end Phase 2 with a compact **Plan/Triage Summary** (proven cause, target file/layer, exact isolated test command) so Phase 3 + `02-qa-release-check.md` can be executed mechanically by a lightweight Executor.
 
 ---
 
