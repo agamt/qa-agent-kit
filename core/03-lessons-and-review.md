@@ -51,7 +51,7 @@ Measure whether the loop works by tracking observable outcomes across sprints:
 - Are recurring failures in the same module decreasing?
 - Are triage sessions reaching root cause on the first pass without repeated wrong assumptions?
 - Is `adapter/project-lessons.md` staying concise (never growing unbounded)?
-- **Optional Field-Test Seed (`evals/`, gitignored):** During live usage, optionally save 2–3 sanitized failure reports alongside their verified root-cause triage inside `qa-agent-kit/evals/` (always gitignored to prevent PII/token leaks) as raw benchmark material for future prompt regression checks. Grade benchmark runs with **`pass@k`** consistency across attempts, separating **deterministic graders** (exit codes, `parse-playwright-json.mjs` / parser output) from **human/LLM graders** (RCA accuracy and missed-case quality).
+- **Optional Field-Test Seed (`evals/`, gitignored):** During live usage, optionally save 2–3 sanitized failure reports alongside their verified root-cause triage inside `qa-agent-kit/evals/` (always gitignored to prevent PII/token leaks) as raw benchmark material for future prompt regression checks. Grade benchmark runs with **`pass@k`** consistency across attempts, separating **deterministic graders** (exit codes, adapter parser output) from **human/LLM graders** (RCA accuracy and missed-case quality).
 
 ---
 *Enhanced with `Missed-Case` capture, anti-PII hygiene, and `04`/`06` heuristic promotion from `Self-Improving-Missed-Cases-Loop`.*

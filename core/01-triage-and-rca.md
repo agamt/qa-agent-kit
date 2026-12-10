@@ -36,8 +36,10 @@ Select from the user's request and state the mode in one line:
 | `CAT-3A` | Strict-Mode / Locator Collision | `strict mode violation: resolved to N elements`, click hit unintended sibling/overlay | Page Object / locator scoping |
 | `CAT-3B` | Locator Timeout / Element Not Rendered | `TimeoutError`, disabled action button, virtualized column, empty placeholder row, unexpected redirect instead of modal | Page Object, wait signal, or upstream `CAT-1` empty data |
 | `CAT-4` | Connectivity / Auth / Environment | `ERR_CONNECTION_REFUSED`, expired session, unexpected `/login`, missing local server | Environment / server restart / auth refresh (not test logic) |
-| `CAT-5` | Undefined Step, Fixture, or Test Discovery Wiring | Cucumber `undefined`/`ambiguous` step, missing `@playwright/test` fixture/import, or test unregistered in runner config | Step definitions, test fixtures, or runner config (`playwright.config.ts` / `cucumber.cjs`) |
+| `CAT-5` | Undefined Step, Fixture, or Test Discovery Wiring | Undefined/ambiguous BDD step, missing fixture/import, or test unregistered in runner config | Step definitions, test fixtures, or runner config (per framework adapter) |
 | `CAT-6` | Unclassified / Multi-Layer (Placeholder) | Parser could not auto-classify, or symptom spans UI + API without clear owner | Must be resolved in Phase 2 into `CAT-1`..`CAT-5` or `Bug PRD` / `TBC` |
+
+Note: A CI test that passed only on retry is a flaky finding — reproduce using the adapter's `repeat_command` / `parallel_command` before classifying (`00-qa-principles.md` §6 C6).
 
 6. **Quick Lessons Lookup:**
    - Scan `../adapter/project-lessons.md` for the affected module or symptom before opening deep source code.
@@ -54,7 +56,7 @@ Select from the user's request and state the mode in one line:
 4. **Escalate Evidence Across Layers (`FE -> API -> Mock/Webhook -> DB -> Report`):**
    - **Compare Fired vs Expected API:** If a neighbor's API fired instead of the expected one, suspect async layout shift or locator collision. If no API fired, suspect disabled control, client-side validation, or JS error.
    - **Read App Source Before Changing Selectors:** Inspect frontend/widget source read-only to confirm exact classes, IDs, render guards, and success UX (alert vs modal vs redirect) before editing any locator. For live DOM diagnosis on stubborn `CAT-3B` failures, use `07-script-first-browser-runner.md` (`probe` / `dumpHtml` / `_network.json` — max 1x mechanism-correcting retry).
-   - **Inspect Missing Response Bodies:** When reports log status without body, run a read-only `GET` probe (prefer `GET` so in-memory seeds are not mutated) or capture `request().postData()` + response via Playwright response listener.
+   - **Inspect Missing Response Bodies:** When reports log status without body, run a read-only `GET` probe (prefer `GET` so in-memory seeds are not mutated) or capture `request().postData()` + response via the framework network/response listener (per adapter).
    - **Hypothesis-First Single-Probe RCA:** When suspecting a mock/API/ORM/DB parity gap (e.g., Prismock, `$queryRaw`, webhook), run **1** focused diagnostic `GET` probe or unit-test assertion printing the exact affected row/response body to prove or falsify the hypothesis immediately, instead of reading 5–10+ source files speculatively.
    - **Isolate Local ORM / Harness Bugs:** When a local `500` contradicts clean production service code, reproduce minimally at the mock/ORM unit-test layer before editing harness code.
 5. **Rank & Falsify Hypotheses:** Rank hypotheses by evidence strength and cheapest falsification check. Stop as soon as **one mechanism explains all observed evidence**. If 3 hypotheses are falsified without a proven cause, stop and report what was ruled out and what evidence is missing.
@@ -68,7 +70,7 @@ Select from the user's request and state the mode in one line:
 
 1. **Patch the Narrowest Owning Layer:**
    - Locator drift / collision / navigation target: Page Object.
-   - Timing signal / dialog / redirect / stale expectation / step or test wiring: Spec file (`*.spec.ts`) / fixture (Pure Playwright Test) OR step definition / `.feature` file (Cucumber BDD).
+   - Timing signal / dialog / redirect / stale expectation / step or test wiring: Test/spec file, fixture, or BDD feature/step file.
    - Local-only auth or URL parity: Support/adapter layer strictly gated by local-mode flag.
    - Missing mock / seed / raw-SQL / webhook parity: Test harness (e.g., `libs/test/` or project equivalent).
    - Confirmed `Bug PRD`: Zero code edits; keep assertion strict and log in project defect tracker.
@@ -86,7 +88,7 @@ Proceed directly to `02-qa-release-check.md` once the patch is in place.
 ## Compact Output Format
 
 1. **Status:** Canonical status label from `00-qa-principles.md` §4 (or `Analyze only: no changes made`).
-2. **Failure Summary:** Test/scenario name(s), `spec:line` or `feature:line`, failing step/hook location, observed symptom.
+2. **Failure Summary:** Test/scenario name(s), `test/spec:line`, failing step/hook location, observed symptom.
 3. **Root Cause & Evidence:** Proven mechanism, `CAT-1..6`, owning layer, key evidence (plus ruled-out hypotheses if relevant).
 4. **Changes Made:** Files modified per repo (1 line each: what changed and why that layer).
 5. **Verification Results:** Exact commands, exit codes, scenario counts, and timestamp-matched failure/bug report audit.

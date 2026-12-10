@@ -44,9 +44,7 @@ Never let sidebar layout or alphabetical filename sorting dictate test execution
 | **Tier 4** | **End-User / Transactional Journeys** | Public or authenticated user workflows that read Tier 1–3 configurations and generate transactional records. |
 | **Tier 5** | **Operations, Monitoring & Reports** | Operational dashboards, approval/fulfillment actions, CSV/Excel exports, and audit/scheduler reports reading or mutating Tier 4 records. |
 
-**Runner Sequencing Rule:** Never rely on alphabetical folder globs when dependencies exist:
-- **Pure `@playwright/test`:** Express cross-tier dependencies using `projects` with `dependencies` (and `teardown`) in `playwright.config.ts`, and use `test.describe.serial` only for inherently stateful intra-feature lifecycles.
-- **Cucumber BDD:** Declare an explicit topologically ordered `paths` array inside multi-feature profiles in the runner config.
+**Runner Sequencing Rule (CI-First):** The 5-Tier model governs **authoring order, seed/setup design, and prioritization** — not runtime execution order. At runtime, child tests provision parent data via API/setup hooks (`06-test-authoring-and-audit.md` §4). Global prerequisites (auth session, read-only base seed) use runner-level setup dependencies (syntax per framework adapter). Per-test sequential chaining is permitted only via `@serial` opt-in (`00-qa-principles.md` §6 C3).
 
 ## 3. 5-Factor Automation Prioritization Matrix (Waves 1–4)
 
@@ -63,10 +61,10 @@ Score candidate features or backlogs on a 1–5 scale across five weighted facto
 **Formula:** `Priority Score = 0.30*F1 + 0.25*F2 + 0.20*F3 + 0.15*F4 + 0.10*F5`
 
 **Priority Tiers & Waves:**
-- **`P0 — Critical` (`4.20–5.00`) / Wave 1:** Smoke/PR gate — auth gatekeepers, core base master data, primary revenue/domain happy paths.
-- **`P1 — High` (`3.40–4.19`) / Wave 2:** Nightly/main gate — bridge/rule configs, secondary lifecycles, state-mutating operational reports.
-- **`P2 — Medium` (`2.50–3.39`) / Wave 3:** Full regression — read/export reports, secondary community/profile flows, templates.
-- **`P3 — Low` (`1.00–2.49`) / Wave 4:** Release candidate / on-demand — low-frequency admin configs and diagnostic logs.
+- **`P0 — Critical` (`4.20–5.00`) / Wave 1:** Auth gatekeepers, core base master data, primary revenue/domain happy paths -> tagged `@smoke` (PR merge gate; see §6).
+- **`P1 — High` (`3.40–4.19`) / Wave 2:** Bridge/rule configs, secondary lifecycles, state-mutating operational reports -> tagged `@critical` (staging promotion gate; see §6).
+- **`P2 — Medium` (`2.50–3.39`) / Wave 3:** Read/export reports, secondary community/profile flows, templates -> tagged `@regression` (nightly full regression; see §6).
+- **`P3 — Low` (`1.00–2.49`) / Wave 4:** Low-frequency admin configs and diagnostic logs -> tagged `@regression` (release candidate / on-demand; see §6).
 
 **Golden Topological Constraint:** Within any dependency chain, **topological order overrides raw score** — never automate or execute a child/report screen before its parent setup and seed contract are stable.
 
@@ -94,6 +92,19 @@ When reporting a confirmed `Bug PRD` or `TBC` to developers or product owners (p
 3. **Reproduction Steps:** Minimal deterministic steps and environment/persona context.
 4. **Code Path & Blast Radius:** Exact production `file:line` (read-only) and downstream consumers impacted.
 5. **Open Question (for `TBC` only):** Single concrete business-rule question needed to close ambiguity.
+
+## 6. CI Pipeline Tier Mapping & Shift-Left Layering
+
+| Tier Tag | Source Priority | Trigger | Target Env | Time Budget | Blocking |
+|---|---|---|---|---|---|
+| `@smoke` | `P0` | Every PR / commit | `TARGET_ENV=ci` or `local` | <= 5 min wall-clock (fail-fast) | Yes — merge gate |
+| `@critical` | `P1` | Post-deploy to staging | `TARGET_ENV=staging` | <= 20 min | Yes — promotion gate |
+| `@regression` | `P2–P3` | Nightly / scheduled + RC | `staging` / `ci` (sharded) | No hard cap | Blocks release candidate |
+
+- **Cumulative Execution:** `@critical` runs `@smoke` + `@critical`; `@regression` runs all tiers. All blocking runs exclude `@quarantine` (`00-qa-principles.md` §6 C6).
+- **Single Tier Rule:** Tag each test with the earliest tier where it must run (never assign multiple tier tags to one test).
+- **Shift-Left Layering:** Prove every rule at the lowest capable layer (`unit > @api > @ui`). Keep validation matrices, boundary permutations, and RBAC permission grids at `@api`; reserve `@ui` for user-visible wiring, rendering, and cross-screen reflection. For `@smoke`, prefer `@api` checks plus 1 `@ui` happy path per `P0` journey.
+- **Budget Breach:** If `@smoke` exceeds 5 minutes, demote the slowest specs to `@critical` or push checks down to `@api` — never delete coverage to meet the budget.
 
 ---
 *Consolidated from `business-flow-sequencing` (skill & steering) and `bdd-coverage-gap-audit` §6 (Risk Matrix).*

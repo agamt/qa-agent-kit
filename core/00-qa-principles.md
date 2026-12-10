@@ -10,12 +10,12 @@ Universal, project-agnostic guardrails for Agentic QA execution. Project-specifi
 4. **Forbidden "Fixes":** None of the following count as a valid fix:
    - Weakening, loosening, or deleting an assertion;
    - Converting a hard assertion into a soft assertion to hide failures;
-   - Adding `skip` / `@ignore` or deleting a failing scenario;
-   - Raising timeouts without a proven slow path, or inserting blind `waitForTimeout` / fixed sleeps;
-   - Using `{ force: true }` clicks, swallowing errors in empty `try/catch`, or adding retries to mask flakiness;
+   - Adding `skip` / `@ignore` / `@quarantine` or deleting a failing scenario (quarantine is permitted only via §6 C6 + Human Gate);
+   - Raising timeouts without a proven slow path, or inserting fixed time-based sleeps (the active framework adapter lists forbidden sleep APIs);
+   - Force-interacting past actionability checks, swallowing errors in empty `try/catch`, or adding in-code/per-test retries to mask flakiness (runner-level CI retry is governed by §6 C6);
    - Hardcoding expected values copied from failing output instead of deriving them independently from seeds, APIs, or specs.
    If the only path to green is one of the above, the status is `Blocked`, or `Fail` with the finding labeled `Bug PRD` — never `Clean Pass`.
-5. **Dual-Environment Parity:** Any local/mock workaround (mock auth, localhost redirects, simulated webhooks) must be strictly gated behind the project's local-mode flag so live dev/staging flows stay untouched and local mirrors real state transitions end to end.
+5. **Dual-Environment Parity:** Any local/mock workaround (mock auth, localhost redirects, simulated webhooks) must be strictly gated behind the project's local-mode flag so live dev/staging flows stay untouched and local mirrors real state transitions end to end. The local-mode switch is `TARGET_ENV` / `AUTH_MODE` (§6 C2).
 6. **Token-Lean Evidence:** Never load raw multi-megabyte JSON reports, HTML report bundles, or failure screenshot images into context when structured text logs or parser scripts exist. Read only the targeted source line ranges (`±30` lines) referenced by stack traces.
 7. **Secrets & Shared Environments:** Never print or paste `.env` secrets, auth state files, tokens, or passwords. Before executing mutating tests (create, edit, delete, payment, cancel) against a shared non-local environment, ask the user first.
 8. **Never Destroy User Work:** Never run destructive git reset commands (`git checkout --`, `git restore`, `git reset`, `git stash`, `git clean`) on files with user edits. Revert only your own changes cleanly.
@@ -37,7 +37,8 @@ Universal, project-agnostic guardrails for Agentic QA execution. Project-specifi
   - Whether unexpected app behavior is a genuine product bug (`Bug PRD`) vs an intended business rule (`TBC`);
   - Changes to business expectations, acceptance criteria, or shared team configs/rules;
   - Mutating runs on shared staging/dev environments or irreversible cleanup actions;
-  - Any block that hits the **hard 2-round retry/review cap** (`02-qa-release-check.md` §5).
+  - Any block that hits the **hard 2-round retry/review cap** (`02-qa-release-check.md` §5);
+  - Adding/removing `@quarantine`, or opting tests into `@serial` execution (§6 C3, C6).
 
 ## 3. Genuine Product Bug (`Bug PRD`) vs `TBC` Gate
 
@@ -67,6 +68,18 @@ Use exactly one of these 5 labels across all QA triage, fix, audit, and verifica
 - **Confirm Intent First:** When no ticket/AC exists, read the route, component, and API first; state observed behavior and domain anti-goals (money, status transitions, permissions) before authoring tests.
 - **Name the Break First:** Before adding or updating a test, state the concrete production defect that would make it fail. Drop pure change detectors (label/markup-only checks).
 - **Derive Expected Values Independently:** Source expected values from seeds, specs, or API contracts — never by echoing back the failing UI/test output or reusing the app's own calculation helper.
+
+## 6. CI-First Execution Contract (Default for Every New or Touched Test)
+
+Framework-agnostic contract. Concrete syntax lives exclusively in the active framework adapter (`../templates/adapters/<framework>.md`, referenced by `../adapter/project-profile.md`).
+
+- **C1 — Tiered Pipeline:** Every test carries exactly 1 pipeline tier tag (`@smoke` | `@critical` | `@regression`) and exactly 1 layer tag (`@api` | `@ui` | `@mobile`). Mapping, triggers, and time budgets: `04-core-qa-thinking.md` §6.
+- **C2 — Zero Hardcoded Environment:** URLs, credentials, tokens, auth mode, viewport/device, timezone, and locale come strictly from env (`.env` locally, CI secrets in pipelines) using the universal keys in `05-project-onboarding.md` §1.0. One test suite runs unchanged across `TARGET_ENV=local|staging|ci`. Missing required keys fail fast with a clear error; never fall back silently to a shared environment.
+- **C3 — Order-Independent & Parallel-Ready:** Every test is atomic, provisions its own preconditions, and passes in any order on any worker. Stateful sequential lifecycles are opt-in only (`@serial`, justified in `../adapter/project-profile.md`, Human Gate). Isolation rules: `06-test-authoring-and-audit.md` §4.
+- **C4 — Mutation Safety:** Tests that create, edit, or delete data carry `@mutating`. When `ALLOW_MUTATION=false`, the runner excludes them (read-only smoke on sensitive envs). Created records are namespaced with `TEST_RUN_ID` and deleted by the test that created them.
+- **C5 — Determinism:** (a) Wait only on observable events/state (element state, network response, URL change, polled condition) — never fixed time. (b) Lock execution profile (viewport/device, timezone, locale) identically across local and CI; headed local debug may change visibility, never dimensions. (c) Authenticate programmatically with session reuse; test UI login only in dedicated auth specs.
+- **C6 — Retry & Quarantine Governance:** Retries are `0` locally and at most `1` at CI runner level (`RETRIES`). A test that passes only on retry is a **flaky finding** (run status is at best `Pass with Findings`, classified per §4). `@quarantine` requires the Human Gate + `issue:<id>` + `expires:<YYYY-MM-DD>` (<= 14 days). Quarantined tests are excluded from blocking gates but executed in a non-blocking CI job; expired quarantines fail the release check (`02-qa-release-check.md` §3).
+- **C7 — Observable Gate:** Failure artifacts and CI exit-code rules: `02-qa-release-check.md` §6.
 
 ---
 *Consolidated from `e2e-integration-patterns` (workspace boundaries & anti-shallow design), `bdd-coverage-gap-audit` §5.1 (Bug PRD gate), `IDEAS-senior-qa-rigor.md` (`100x-engineer-skill` adaptation — tiered rigor & escalation), and `Self-Improving-Missed-Cases-Loop` (risk-based model hints).*
