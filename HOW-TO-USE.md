@@ -33,6 +33,7 @@ Jika Anda membawa `qa-agent-kit` ke repository/project baru:
      2. **Playwright + Cucumber BDD** (`.feature` + Step Definitions)
      3. **Hybrid**
    - Seed `qa-agent-kit/adapter/project-profile.md` dan `qa-agent-kit/adapter/project-lessons.md` dari folder `templates/`.
+   - Untuk project **Pure E2E Playwright** baru, agent juga menyalin `templates/.env.example` ke `.env.example` & `.env` (isi `BASE_URL`, `BROWSER`, `HEADLESS`, `TEST_USERNAME`, `TEST_PASSWORD`, serta kontrol report `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`; jika `HEADLESS=false`, browser otomatis dibuka *maximized*).
 4. **Verifikasi kesiapan** dengan snapshot 1 perintah:
    ```powershell
    node qa-agent-kit/scripts/qa-snapshot.mjs
@@ -75,7 +76,7 @@ Digunakan saat merancang skenario dari PRD/UI atau mengaudit test yang sudah ada
 
 1. **Requirement & Prioritas (`04-core-qa-thinking.md`):** Memecah flow menjadi 5-Tier dependensi, prioritas `P0–P3` (Wave 1–4), dan Risk Severity `S1–S4`.
 2. **5-Layer Coverage Gap Audit (`06-test-authoring-and-audit.md`):** Mengecek celah terhadap Unit Test/DTO SSOT, Endpoint-to-UI map, kelengkapan komponen UI (12-Point CRUD / 5-Layer Report), kualitas assertion, dan validasi `Bug PRD Candidate`.
-3. **Senior Rigor Track (Khusus `P0/P1` / `S1/S2`):** Wajib menulis **4-line Pre-Code Contract** sebelum coding dan melakukan **1-pass Adversarial Self-Review** sebelum `02-qa-release-check.md`.
+3. **Senior Rigor Track (Khusus `P0/P1` / `S1/S2`):** Wajib menulis **Depth Lens** (`Reframe` + `Outside Judge` — dijelaskan dalam bahasa bisnis/UI terlebih dahulu) untuk analisis/audit, **4-line Pre-Code Contract** sebelum coding, dan **1-pass Adversarial Self-Review** (dibuktikan lewat `can-fail` nyata, bukan asumsi AI) sebelum `02-qa-release-check.md`.
 
 ### C. Authoring Test Baru (Wave-by-Wave)
 Urutan eksekusi yang aman agar tidak terjadi *state pollution* atau *false pass*:
@@ -111,7 +112,7 @@ Saat butuh selector akurat dari UI live atau diagnosis `CAT-3B` yang membandel:
 2. **Forbidden Fixes:** Dilarang mengakali test agar hijau dengan `waitForTimeout`, `{ force: true }`, melemahkan assertion, menelan error (`catch(() => {})`), atau menyembunyikan retry.
 3. **Token Hygiene:** Jangan pernah membaca mentah file JSON report besar, HTML report, atau screenshot `.png` — selalu gunakan parser teks.
 4. **Bug PRD Gate:** Jangan langsung menyimpulkan bug aplikasi. Harus terbukti: *(1) bukan gap lokal/mock*, *(2) ada bukti `file:line` kode produksi*, dan *(3) aturan bisnisnya terkonfirmasi* (jika ragu, tandai **`TBC`**).
-5. **5 Canonical Status Labels:** Laporan akhir wajib memakai salah satu status: `Clean Pass`, `Pass with Findings`, `Blocked`, `Needs Human`, atau `Failed`.
+5. **5 Canonical Status Labels:** Laporan akhir wajib memakai salah satu status: `Clean Pass`, `Pass with Findings`, `Fail`, `Blocked`, atau `Unavailable` (`Needs Human` adalah trigger eskalasi di `02-qa-release-check.md` §5, dijelaskan dalam bahasa awam terlebih dahulu).
 
 ---
 

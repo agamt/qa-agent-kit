@@ -21,6 +21,7 @@ Portable, self-contained, tool-agnostic operating system for End-to-End Agentic 
   - `templates/project-profile.playwright-test.md` — Ready-to-copy Layer 2 starter for **Pure E2E Playwright (`@playwright/test` + POM + Fixtures)**.
   - `templates/project-profile.cucumber-bdd.md` — Ready-to-copy Layer 2 starter for **Playwright + Cucumber BDD**.
   - `templates/project-lessons.md` — Clean empty starter skeleton for Layer 2 parity gaps and rolling lessons log.
+  - `templates/.env.example` — Starter `.env` template (`BASE_URL`, `BROWSER`, `HEADLESS`, `TEST_USERNAME`, `TEST_PASSWORD`) for Pure `@playwright/test` projects.
 - **Layer 2 — `adapter/` (Project-Specific Overlay — Gitignored by Default):** Uniform `project-*.md` filenames generated locally per project without changing wrapper paths:
   - `project-profile.md` — Repo boundaries, verified commands, server controls, and framework overrides for the active workspace.
   - `project-lessons.md` — Active parity gaps, runtime/DOM pitfalls, and rolling lessons log.

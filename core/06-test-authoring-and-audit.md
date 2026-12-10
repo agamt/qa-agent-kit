@@ -11,7 +11,7 @@ Before authoring new `P0/P1` (`S1/S2`) scenarios or major refactors (`Senior Rig
 1. **Break Target ("Name the Break"):** Concrete production defect that would make this test fail.
 2. **Seed / Isolation Plan:** Exact synthetic seed/fixture source and cleanup/reset guarantee.
 3. **Strict Locator Source:** Verified app source or `capture-flow.mjs --discover` selector (no `.first()`/`.nth()` unless ordered list).
-4. **Expected Final State:** Observable UI + API/reload persistence proof.
+4. **Expected Final State & Outside Judge:** Observable UI + API/reload persistence proof, plus the non-model signal that proves the test is valid (e.g., executed can-fail mutation proof, backend unit test / DTO contract match).
 
 ## 1. 5-Layer Coverage Gap Audit Matrix
 
@@ -120,7 +120,7 @@ After drafting new `P0/P1` (`S1/S2`) test cases or scripts and **before** runnin
 
 1. **Coverage / Edge-Case Gap:** Check the draft against `../adapter/project-lessons.md` (`Missed-Case` entries) and domain anti-goals (`04` §1) — what realistic boundary, state transition, or permission edge case is still uncovered?
 2. **Anti-Flake & Selector Hygiene:** Confirm zero blind waits, zero `{ force: true }`, strict unique locators, and safe seed isolation.
-3. **Anti-Shallow Assertion Gate:** Answer honestly: *"If the backend/UI silently broke the core business rule, is this test guaranteed to fail?"*
+3. **Anti-Shallow Assertion Gate (Outside Judge):** Do not rely on model reasoning alone to claim *"this test will catch a break."* For any new or tightened assertion, prove it via an executed **Conditional Can-Fail (Sabotage) Check** (`02-qa-release-check.md` §1.5) and record the 1-line proof (`red on line X -> restored -> green`).
 
 **Hard Cap:** Maximum **2 fix rounds** to resolve adversarial findings; if still blocked or ambiguous, stop and escalate (`Needs Human`).
 

@@ -25,7 +25,9 @@ Universal, project-agnostic guardrails for Agentic QA execution. Project-specifi
 
 - **Execution Depth Tier (Anti-Over-Engineering):**
   - **Fast Track** *(default for small tweaks, 1-line locator/data fixes, static `P2/P3` work)*: Standard static check + focused proof + diff boundary review; **skip** Pre-Code Atomic Contract and Adversarial Review.
-  - **Senior Rigor Track** *(`P0/P1`, `S1/S2`, new core scenarios, financial/RBAC/state-machine flows, flaky-test fixes)*: Require 4-line Pre-Code Atomic Contract (`06` §0), 1-Pass Token-Lean Adversarial Self-Review (`06` §5), and Anti-Flake/Isolation proof (`02` §1).
+  - **Senior Rigor Track** *(`P0/P1`, `S1/S2`, new core scenarios, financial/RBAC/state-machine flows, flaky-test fixes)*: Require 4-line Pre-Code Atomic Contract (`06` §0), 1-Pass Token-Lean Adversarial Self-Review (`06` §5), and Anti-Flake/Isolation proof (`02` §1). For analysis, coverage audits, or deep RCA (`CAT-1`/`CAT-6`), add a 2-line **Depth Lens** intake (skip lines that have no concrete artifact as `N/A`):
+    - **Reframe:** State one senior check the prompt did not ask for and which planned step it replaces (keep scope bounded; explain UI/business impact in plain language first, `file:line` secondary).
+    - **Outside Judge:** Name the non-model signal that proves the result is right (e.g., executed can-fail sabotage, `endpoint-ui-map/` diff, backend unit test list, PO `TBC` confirmation, or human spot-check on top `S1` findings).
 - **Risk-Based Model Hint (Tool-Agnostic):**
   - **0-Token Local Script:** Static type/lint, dry-run/step-map, JSON failure parsing, and DOM discovery (`scripts/`).
   - **Fast / Executor Model (Low/Medium Reasoning):** Intake, selector checks, mechanical edits, boilerplate page objects/steps, and test runs under an explicit plan (avoid `High` reasoning on mechanical execution turns).

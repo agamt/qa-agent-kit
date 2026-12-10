@@ -65,6 +65,7 @@ Only when validating a frontend flow or UI component directly (not required for 
   2. Evidence meets `Bug PRD` or `TBC` criteria (`00-qa-principles.md` §3);
   3. The only path to green requires a Forbidden Fix (`waitForTimeout`, `{ force: true }`, weakened assertion, or editing production code);
   4. Missing seed/env prerequisite or shared non-local state impact blocks execution.
+- **Plain-Language Escalation Format:** When escalating (`Needs Human`), state the UI/business impact and exact decision needed in plain language first so a non-coding reviewer can decide without reading code; list `file:line` and technical evidence below for developers.
 - **Stop Rule (On Pass):** Stop immediately once all applicable gates pass and the boundary review is clean. Do not add unrequested polish, extra refactoring, or unrelated test runs.
 
 ---
