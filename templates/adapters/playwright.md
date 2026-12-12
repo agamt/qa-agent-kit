@@ -35,6 +35,7 @@
   headless: process.env.HEADLESS !== 'false',
   ```
 - **Never** use `viewport: null` or `launchOptions: { args: ['--start-maximized'] }` as default (headed mode keeps fixed viewport).
+- Place `viewport` after `...devices[...]` so device presets do not overwrite the locked `1366x768` viewport.
 - **Track B:** Pass identical `viewport`, `timezoneId`, `locale`, and `headless` options to `browser.newContext(...)` and `chromium.launch(...)`.
 
 ## A5. Auth Strategy (Programmatic + Session Reuse)

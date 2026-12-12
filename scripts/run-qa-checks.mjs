@@ -8,17 +8,19 @@
  *   - Folds long FAIL outputs with head-tail truncation (<= 8.8 KB total)
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const ANSI_RE = /\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\)|[@-Z\\-_])/g;
 
 function parseArgs(argv) {
-  const args = { cwd: process.cwd(), failFast: false, maxBytes: 8800, commands: [], help: false };
+  const args = { cwd: process.cwd(), failFast: false, maxBytes: 8800, commands: [], checkForbidden: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--help' || k === '-h') args.help = true;
     else if (k === '--fail-fast') args.failFast = true;
+    else if (k === '--check-forbidden') args.checkForbidden = true;
     else if (k === '--cwd' && argv[i + 1]) args.cwd = path.resolve(argv[++i]);
     else if (k === '--max-bytes' && argv[i + 1]) {
       const n = Number(argv[++i]);
@@ -61,16 +63,71 @@ function trimTotalBytes(text, maxBytes) {
   return buf.subarray(0, cut).toString('utf8').replace(/\uFFFD+$/, '') + suffix;
 }
 
+const FORBIDDEN_PATTERNS = ['waitForTimeout(', 'force: true', '.only('];
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'playwright-report', 'test-results']);
+
+function isTargetTestFile(relPath) {
+  const norm = relPath.replace(/\\/g, '/');
+  const base = path.posix.basename(norm);
+  if (!/\.(?:[cm]?[jt]sx?)$/.test(base)) return false;
+  return (
+    norm.startsWith('tests/') ||
+    norm.startsWith('pages/') ||
+    /\.(?:spec|test)\.[^.]+$/.test(base)
+  );
+}
+
+function scanForbidden(rootDir) {
+  const hits = [];
+  function walk(dir) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) walk(path.join(dir, entry.name));
+      } else if (entry.isFile()) {
+        const full = path.join(dir, entry.name);
+        const rel = path.relative(rootDir, full);
+        if (!isTargetTestFile(rel)) continue;
+        const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
+        for (let idx = 0; idx < lines.length; idx++) {
+          for (const pat of FORBIDDEN_PATTERNS) {
+            if (lines[idx].includes(pat)) {
+              hits.push(`${rel.replace(/\\/g, '/')}:${idx + 1}: ${pat}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  walk(rootDir);
+  return hits;
+}
+
 const args = parseArgs(process.argv.slice(2));
-if (args.help || args.commands.length === 0) {
+if (args.help || (args.commands.length === 0 && !args.checkForbidden)) {
   console.log(
-    'Usage: node run-qa-checks.mjs [--cwd <dir>] [--fail-fast] [--max-bytes 8800] "<cmd1>" "<cmd2>" ...',
+    'Usage: node run-qa-checks.mjs [--cwd <dir>] [--fail-fast] [--max-bytes 8800] [--check-forbidden] "<cmd1>" "<cmd2>" ...',
   );
   process.exit(args.help ? 0 : 1);
 }
 
 const blocks = [];
 let firstFailCode = 0;
+
+if (args.checkForbidden) {
+  const hits = scanForbidden(args.cwd);
+  if (hits.length === 0) {
+    blocks.push('[PASS] check-forbidden (0 hits)');
+  } else {
+    firstFailCode = 1;
+    blocks.push(`[FAIL] check-forbidden (${hits.length} hits)\n${foldHeadTail(hits.join('\n'))}`);
+  }
+}
 
 for (const rawSpec of args.commands) {
   const sepIdx = rawSpec.indexOf('::');

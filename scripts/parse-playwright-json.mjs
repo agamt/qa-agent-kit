@@ -107,7 +107,25 @@ function classifyTest(t) {
   return 'passed';
 }
 
-function buildMarkdownReport(reportPath, tests) {
+function extractProfileLine(data) {
+  const cfg = data && data.config;
+  if (!cfg || typeof cfg !== 'object') return null;
+  const proj =
+    (Array.isArray(cfg.filteredProjects) && cfg.filteredProjects[0]) ||
+    (Array.isArray(cfg.projects) && cfg.projects[0]);
+  const use = proj && proj.use;
+  if (!use || typeof use !== 'object') return null;
+  const headless = use.headless !== undefined ? String(use.headless) : 'unknown';
+  const vp =
+    use.viewport && use.viewport.width && use.viewport.height
+      ? `${use.viewport.width}x${use.viewport.height}`
+      : 'unknown';
+  const tz = use.timezoneId || 'unknown';
+  const locale = use.locale || 'unknown';
+  return `Profile: headless=${headless} | viewport=${vp} | tz=${tz} | locale=${locale}`;
+}
+
+function buildMarkdownReport(reportPath, tests, profileLine = null) {
   const counts = { total: tests.length, passed: 0, failed: 0, flaky: 0, skipped: 0 };
   const failedItems = [];
   const flakyItems = [];
@@ -136,6 +154,7 @@ function buildMarkdownReport(reportPath, tests) {
   }
 
   const lines = [
+    ...(profileLine ? [profileLine, ``] : []),
     `# Playwright JSON Triage Summary`,
     ``,
     `- **Source:** \`${path.basename(reportPath)}\``,
@@ -201,7 +220,8 @@ function main() {
     collectTests(s, [], allTests);
   }
 
-  const md = buildMarkdownReport(resolvedFile, allTests);
+  const profileLine = extractProfileLine(data);
+  const md = buildMarkdownReport(resolvedFile, allTests, profileLine);
   if (args.save) {
     const savePath = path.resolve(args.save);
     fs.mkdirSync(path.dirname(savePath), { recursive: true });
