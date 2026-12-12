@@ -49,9 +49,9 @@ Audit any feature, module, or test suite systematically across five layers:
    - Zero-assertion steps are defects; every verification step must execute real assertions/logging.
    - Audit soft-assert/bug reports (green exit code with soft-asserts is never `Clean Pass`).
    - Every scenario is atomic per §4: zero reliance on prior scenarios' state; shared seeds are read-only; self-provisioned data is deleted in an always-run teardown hook.
-5. **Layer 5 — Test Gap vs Genuine Product Bug (`Bug PRD`) Gate:**
-   - Apply `00-qa-principles.md` §3 (Not local-only + Production file:line proven + Business rule confirmed -> `Bug PRD`; rule uncertain -> `TBC`; otherwise fix in test/harness layer).
-   - Never label an unverified audit finding as `Bug PRD`; label it `Bug PRD Candidate` until all 3 checks pass.
+5. **Layer 5 — Test Gap vs Defect Confirmation Gate (`Confirmed Defect`):**
+   - Apply `00-qa-principles.md` §3 (Not local-only + Production file:line proven + Business rule confirmed -> `Confirmed Defect`; rule uncertain -> `Pending Confirmation`; otherwise fix in test/harness layer).
+   - Never label an unverified audit finding as `Confirmed Defect`; label it `Defect Candidate` until all 3 checks pass.
 
 ---
 
@@ -121,14 +121,19 @@ After drafting new `P0/P1` (`S1/S2`) test cases or scripts and **before** runnin
 1. **Coverage / Edge-Case Gap:** Check the draft against `../adapter/project-lessons.md` (`Missed-Case` entries) and domain anti-goals (`04` §1) — what realistic boundary, state transition, or permission edge case is still uncovered?
 2. **Anti-Flake & Isolation Hygiene:** Compliant with `00-qa-principles.md` §6 C3–C5 (no fixed sleeps/force, strict unique locators, §4 isolation).
 3. **Anti-Shallow Assertion Gate (Outside Judge):** Do not rely on model reasoning alone to claim *"this test will catch a break."* For any new or tightened assertion, prove it via an executed **Conditional Can-Fail (Sabotage) Check** (`02-qa-release-check.md` §1.5) and record the 1-line proof (`red on line X -> restored -> green`).
+4. **Tautology & Mock-Shape Check:** Flag tautological assertions that can never fail (comparing a mock's return value to itself, `toBeDefined()` on hardcoded setup data, or `.length >= 0`) and confirm mocked API/harness payloads still match the real DTO/schema shape (no mock drift).
+5. **Pre-Mortem & Explicit Dissent:** Ask *"If this feature breaks in production tomorrow, which 1–2 realistic scenarios would still slip past this suite?"* Record any high-risk gap intentionally left untested (e.g., env/time constraint) as an **Explicit Untested Risk (Dissent)** so it is never silently dropped.
 
 **Hard Cap:** Maximum **2 fix rounds** to resolve adversarial findings; if still blocked or ambiguous, stop and escalate (`Needs Human`).
 
 ## 6. Audit & Authoring Output Format
 
-1. **Categorize Findings:** `Missing Scenario`, `Weak Assertion / False Positive`, `Seed / Mock Gap`, `State Pollution Risk`, or `Bug PRD Candidate`.
+1. **Categorize Findings:** `Missing Scenario`, `Weak Assertion / False Positive`, `Seed / Mock Gap`, `State Pollution Risk`, or `Defect Candidate`.
 2. **Sort by Risk Severity:** Order findings from `S1` (Critical) to `S4` (Low) using `04-core-qa-thinking.md` §4 (Impact, Likelihood, Blast Radius).
 3. **Concrete Repro Spec (For Proposed Test Cases / Missed Cases):** For every new scenario or missed-case proposal, state strictly: **AC / Contract Ref** (when working from PRD/OpenAPI/DTO), **Precondition**, **Synthetic Test Data** (no PII), **Deterministic Steps**, **Expected Result**, and (for `Senior Rigor Track`) **Evidence Mapping** (`Test Target -> RED/Can-Fail -> GREEN`).
+   - **Evidence-Backed 4-Layer Expected Result:** Never write generic or assumed expectations. Cite the SSOT (`AC/PRD`, `schema/DTO`, `raw seed`, or `file:line`) and specify applicable layers: **(a) UI State** (exact text/status/error), **(b) API Contract** (exact HTTP status + payload/flag), **(c) Persistence & Mutation Delta** (reload persistence + downstream/cross-surface reconciliation), and **(d) Invariant** (what must *not* change on failure or double-submit).
+   - **Independent Calculation Oracle (`Senior Rigor Track` — Calculation, Financial, Balance/Quota, Chart & Report Scenarios Only):** Never treat backend calculation/aggregation code as the truth oracle for business math (prevents false-green bugs). Enforce the **Hierarchy of Truth**: `1. PRD/AC/Domain Math > 2. Independent Recalculation from Raw Seed/Source List (or Pre/Post Delta Reconciliation on dynamic staging) > 3. Implementation Code/DTO (structural contract only)`. If a calculation rule is undocumented or suspect, **still author the scenario** using the independent expectation and tag it **`TBC`** with one concrete open question so no rework is needed.
+   - **Pre-Mortem & Dissent (`Senior Rigor Track` `P0/P1`):** Append a 1-line **Pre-Mortem & Untested Risk (Dissent)** note to the plan/audit before execution.
 4. **Patch in Safe Order (When Authorized):**
    - Test harness seeds/mocks + fast contract tests first;
    - Verified selectors + Page Objects / fixtures second;

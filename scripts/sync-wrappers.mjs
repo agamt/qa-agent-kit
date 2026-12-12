@@ -22,6 +22,7 @@ const WRAPPER_FILES = [
   'rules/qa-kit-core.md',
   'skills/qa-triage-gate/SKILL.md',
   'skills/qa-planning-and-audit/SKILL.md',
+  'skills/clear-docs-and-code-explainer/SKILL.md',
 ];
 
 function parseArgs(argv) {

@@ -71,8 +71,8 @@ Defaults: adapter §A1. List only verified project scripts that differ.
 - Prefer native `@playwright/test` web-first assertions (`expect(locator).toBeVisible()`, `expect.poll`), `getByRole`/`getByLabel`/`getByTestId` locators, and `test.step(...)` for readable multi-phase E2E flows.
 - Attach a fixture-level `console.error` + `pageerror` collector so unexpected JS errors fail tests automatically (with explicit allowlist only for known third-party noise).
 - If `expect.soft(...)` is used, audit every soft failure explicitly — never report exit code `0` as `Clean Pass` if soft findings exist.
-- **Confirmed `Bug PRD` destination:** `<path to defect log or Jira project>`
-- **`TBC` destination:** `<path to TBC notes>`
+- **`Confirmed Defect` destination:** `<path to defect log or Jira project>`
+- **`Pending Confirmation` destination:** `<path to confirmation notes>`
 
 ## 7. Centralized Adapter References
 

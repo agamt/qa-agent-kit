@@ -7,6 +7,7 @@ Universal QA thinking module covering requirement/edge-case analysis, SIT design
 Before writing test cases or automation for any feature:
 
 1. **Ground Intent in Code & Specs:** If a ticket or AC exists, verify it against the real route, component, DTO/schema, and API handler. If no ticket exists, read the actual implementation first, summarize observed behavior, and ask one focused clarifying question only where behavior is ambiguous or contradicts domain invariants.
+   - **3-Question Best-Guess Intake (Ambiguous Specs — Planning Phase Only):** When business rules are unclear or incomplete, ask up to 3 targeted questions with your code-backed best guess attached before designing scenarios: (a) *Actors & Cross-Role Handoffs* (who initiates, approves, or views?), (b) *Valid Rejection vs. Bug* (which failures are expected business rules vs. defects?), and (c) *Explicit Out-of-Scope / Exceptions* (cutoffs, overrides, or excluded states).
 2. **Name Domain Anti-Goals:** Explicitly list what constitutes a severe failure even if the UI appears to work (financial/calculation accuracy, stock/inventory integrity, status state-machine violations, RBAC/permission leaks, silent data loss).
 3. **Cover Core SIT Dimensions:**
    - **Happy Path & State Transitions:** End-to-end persistence across UI, API, DB, and downstream screens.
@@ -15,7 +16,12 @@ Before writing test cases or automation for any feature:
    - **Role & Permission Boundaries:** Positive access for authorized roles and negative rejection for unauthorized personas.
    - **Security & Abuse-Case Baseline:** IDOR/BOLA (accessing or mutating another user/tenant's resource by ID), XSS/HTML/injection payloads in text and search inputs, expired/missing/revoked auth tokens, file upload MIME/extension/size spoofing, and sensitive data/PII/stack-trace leaks in API responses, console logs, or CSV/Excel exports.
    - **API Contract & Boundary Hygiene (Shift-Left):** Verify HTTP status semantics (`400` vs `401`/`403` vs `404` vs `409` Duplicate vs `422` Validation), consistent error response schema, pagination/filter bounds (`page <= 0`, `limit > max`, invalid `sort`), and idempotency/double-submit protection on mutating or payment endpoints.
+   - **Resilience & Timing Edge Cases:** Network timeout or partial failure mid-multi-step transaction (no half-committed state), browser refresh or back-button during submit/checkout, concurrent edits on the same entity (two tabs/users — stale-version or last-write handling), and expired session/token mid-form submission.
    - **Cross-Screen Reflection (Two-Way):** Verify both **Create/Update reflection** and **Delete/Deactivate reversion** on every downstream consumer screen or report.
+4. **Autonomous Testability Gate (Before Authoring):** Before writing test code, autonomously classify each proposed scenario by its lowest capable layer (`unit > @api > @ui`) and execution feasibility from actual code/env:
+   - **`Automatable Now`** — seed, auth/role, endpoint, and selector/contract are ready.
+   - **`Needs Harness / Seed`** — automatable once a specific missing seed, mock, or env flag is added (name the prerequisite).
+   - **`Manual / Blocked`** — not safely automatable in current env (e.g., live third-party OTP/payment without sandbox).
 
 ### 1.1 Transaction Impact Tracing & Data Lineage (Universal)
 
@@ -29,6 +35,7 @@ For every transactional action (e.g., submit, approve/reject, earn/redeem, check
    - *Backoffice Operations & Reports:* Approval/fulfillment queues, summary & detail reports, CSV/Excel exports, and scheduled/async jobs.
    - *Notifications & External Callbacks:* Emails, in-app notifications, webhooks, or reconciliation records.
 4. **Reversal / Compensation Lineage (Two-Way):** Whenever a transaction is **cancelled, rejected, voided, refunded, or returned**, re-verify every affected downstream consumer in Step 3 to confirm accurate reversion (zero orphaned records, stale balances, or double-reversal).
+- **Universal Mutation Delta & Cross-Surface Reconciliation:** Validate every data mutation (create, edit, delete, approve, cancel, refund, checkout) using pre- vs. post-action delta checks and cross-surface reconciliation — e.g., self-provisioned test records must shift list counts, balances, quotas, reports, and charts by the exact expected delta, and aggregated totals must reconcile across surfaces (`sum(buckets) === total KPI/table`).
 
 ## 2. The 5-Tier Topological Business-Flow Dependency Model
 
@@ -84,14 +91,14 @@ Use **`S1–S4`** strictly for **Risk / Defect Severity** (keeping **`P0–P3` /
 | **`S3 — Medium`** | `Medium x Medium`, `Medium x Low`, `High x Low` *(Isolated)*, or `Low x High` | **Isolated (`0`):** DTO boundary/format omissions, secondary search columns, pagination/cancel dialog gaps, or frequent minor UX annoyances. | Fix during standard feature hardening. |
 | **`S4 — Low`** | `Low x Medium` or `Low x Low` | **Isolated (`0`):** Cosmetic formatting, non-critical sort hygiene, or minor cleanup with zero downstream impact. | Fix last or backlog. |
 
-## 5. Business Defect & TBC Reporting Standard
+## 5. Defect & Pending Confirmation Reporting Standard
 
-When reporting a confirmed `Bug PRD` or `TBC` to developers or product owners (per `00-qa-principles.md` §3), include strictly:
-1. **Classification:** `Bug PRD` (all 3 checks passed) or `TBC` (rule confirmation needed).
+When reporting a `Confirmed Defect` or `Pending Confirmation` finding to developers or product owners (per `00-qa-principles.md` §3), include strictly:
+1. **Classification:** `Confirmed Defect` (all 3 checks passed) or `Pending Confirmation` (rule confirmation needed).
 2. **Observed vs Expected:** Exact symptom, API request/response status + body, and affected screen/flow.
 3. **Reproduction Steps:** Minimal deterministic steps and environment/persona context.
 4. **Code Path & Blast Radius:** Exact production `file:line` (read-only) and downstream consumers impacted.
-5. **Open Question (for `TBC` only):** Single concrete business-rule question needed to close ambiguity.
+5. **Open Question (for `Pending Confirmation` only):** Single concrete business-rule question needed to close ambiguity.
 
 ## 6. CI Pipeline Tier Mapping & Shift-Left Layering
 

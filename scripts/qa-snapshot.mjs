@@ -99,6 +99,67 @@ function readPackageScripts(cwd) {
   }
 }
 
+function readKitBudget(cwd) {
+  const candidates = [path.join(cwd, 'qa-agent-kit'), cwd];
+  const kitDir = candidates.find((dir) => fs.existsSync(path.join(dir, 'core')));
+
+  let coreFiles = 0;
+  let coreLines = 0;
+  let coreWords = 0;
+
+  if (kitDir) {
+    const coreDir = path.join(kitDir, 'core');
+    try {
+      const entries = fs
+        .readdirSync(coreDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.md'));
+      coreFiles = entries.length;
+      for (const entry of entries) {
+        const text = fs.readFileSync(path.join(coreDir, entry.name), 'utf8');
+        if (text.length > 0) {
+          coreLines += text.split(/\r?\n/).length;
+          const trimmed = text.trim();
+          if (trimmed) coreWords += trimmed.split(/\s+/).length;
+        }
+      }
+    } catch {
+      // keep zeroed counts if core/ is unreadable
+    }
+  }
+
+  const coreTokens = Math.round(coreWords * 1.3);
+
+  let lessonsSummary = 'missing';
+  if (kitDir) {
+    const lessonsPath = path.join(kitDir, 'adapter', 'project-lessons.md');
+    if (fs.existsSync(lessonsPath)) {
+      try {
+        const text = fs.readFileSync(lessonsPath, 'utf8');
+        const lines = text.split(/\r?\n/);
+        let inRollingSection = false;
+        let entries = 0;
+        for (const line of lines) {
+          if (/^##\s+3\.\s+Rolling Lessons Log\b/i.test(line)) {
+            inRollingSection = true;
+            continue;
+          }
+          if (inRollingSection && /^##\s+/.test(line)) {
+            break;
+          }
+          if (inRollingSection && /^-\s+\[/.test(line)) {
+            entries += 1;
+          }
+        }
+        lessonsSummary = `${entries} entries${entries > 15 ? ' [PRUNE >15]' : ''}`;
+      } catch {
+        lessonsSummary = 'unreadable';
+      }
+    }
+  }
+
+  return `core ${coreFiles}f/${coreLines}L (~${coreTokens} tok) | lessons ${lessonsSummary}`;
+}
+
 function trimToBytes(text, maxBytes) {
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= maxBytes) return text;
@@ -117,12 +178,16 @@ const git = getGitSummary(args.cwd);
 const top = listTopLevel(args.cwd);
 const testFiles = collectTestFiles(args.cwd, args.cwd);
 const scripts = readPackageScripts(args.cwd);
-const profileExists = fs.existsSync(path.join(args.cwd, 'qa-agent-kit', 'adapter', 'project-profile.md'));
+const profileExists =
+  fs.existsSync(path.join(args.cwd, 'qa-agent-kit', 'adapter', 'project-profile.md')) ||
+  fs.existsSync(path.join(args.cwd, 'adapter', 'project-profile.md'));
+const kitBudget = readKitBudget(args.cwd);
 
 const lines = [
   `# QA Snapshot: ${path.basename(args.cwd)}`,
   `- Git: ${git}`,
   `- Adapter profile: ${profileExists ? 'present' : 'missing (run Phase 0 onboarding)'}`,
+  `- Kit budget: ${kitBudget}`,
   `- Top-level: ${top.join(', ') || '(empty)'}`,
   `- Scripts (${scripts.length}): ${scripts.slice(0, 15).join(', ') || 'none'}${scripts.length > 15 ? ' ...' : ''}`,
   `- Test/Feature files (${testFiles.length}): ${testFiles.slice(0, 8).join(', ') || 'none'}${testFiles.length > 8 ? ` (+${testFiles.length - 8} more)` : ''}`,

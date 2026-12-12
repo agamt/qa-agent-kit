@@ -26,7 +26,7 @@ Keep entries ultra-compact so scanning `../adapter/project-lessons.md` costs min
 
 ## 3. Capture Cadence (Light Post-Task Proposal)
 
-At the end of a verified fix, confirmed `Bug PRD`, or corrected wrong assumption (during `01-triage-and-rca.md` or session handoff):
+At the end of a verified fix, `Confirmed Defect`, or corrected wrong assumption (during `01-triage-and-rca.md` or session handoff):
 - Propose **at most 1** concrete lesson candidate in the final output (or append directly if the user explicitly asked to record lessons).
 - Skip proposing a lesson if the fix was trivial or already covered in `../adapter/project-lessons.md`.
 

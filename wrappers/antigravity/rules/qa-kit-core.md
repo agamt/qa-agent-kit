@@ -11,7 +11,7 @@ Single source of truth lives in `qa-agent-kit/` (zero dependency on external hub
 
 Follow these pointers on every QA task:
 
-1. **Core Principles:** Follow `qa-agent-kit/core/00-qa-principles.md` (Zero-Production-Touch, Evidence over Assumption, Untrusted Content Guard, Forbidden Fixes, Human Decision Gate for `Bug PRD` vs `TBC`, 5 canonical run status labels).
+1. **Core Principles:** Follow `qa-agent-kit/core/00-qa-principles.md` (Zero-Production-Touch, Evidence over Assumption, Untrusted Content Guard, Forbidden Fixes, Defect Confirmation Gate for `Confirmed Defect` vs `Pending Confirmation`, 5 canonical run status labels).
 2. **Project Adapter:** Before running commands or editing test files, read `qa-agent-kit/adapter/project-profile.md` for sub-repo boundaries, verified commands, forbidden paths, and framework overrides.
 3. **Triage, Fix & Lessons:** For test failures, report checks, RCA, or lessons review, activate `qa-triage-gate` (routes to `qa-agent-kit/core/01-triage-and-rca.md`, `03-lessons-and-review.md`, and `adapter/project-lessons.md`).
 4. **QA Thinking, Onboarding, Mapping & Coverage Audit:** For requirement/SIT analysis, business-flow sequencing, prioritization, endpoint-to-UI mapping, or test authoring/coverage gap audit, activate `qa-planning-and-audit` (routes to `qa-agent-kit/core/04..07` and `adapter/`). When starting a new automation project, run the Stack Gate first (layers -> framework -> Playwright runner mode) per `05-project-onboarding.md` §1.0.

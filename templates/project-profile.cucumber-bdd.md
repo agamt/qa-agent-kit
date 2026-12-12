@@ -47,8 +47,8 @@
 
 - Pick reports by modification time (`LastWriteTime`), never alphabetical filename sort; match failure and soft-assert/bug reports to the exact same run timestamp.
 - When `SOFT_ASSERT=true`, exit code `0` never proves `Clean Pass`; inspect the timestamp-matched soft-assert/bug report.
-- **Confirmed `Bug PRD` destination:** `<path to defect log or issue tracker>`
-- **`TBC` destination:** `<path to TBC notes>`
+- **`Confirmed Defect` destination:** `<path to defect log or issue tracker>`
+- **`Pending Confirmation` destination:** `<path to confirmation notes>`
 
 ## 6. Framework Overrides & Precedence Rules
 

@@ -32,12 +32,12 @@ Select from the user's request and state the mode in one line:
 | Code | Category | Typical Symptoms | Owning Layer |
 |---|---|---|---|
 | `CAT-1` | Backend API / Harness / Seed / Mock Parity | HTTP `400`/`404`/`409`/`500`, `isSuccess: false`, ORM/raw-SQL mock error, missing webhook/side-effect, stale or missing seed | Test harness (e.g., `libs/test/`, mocks, seeds) or local-gated adapter |
-| `CAT-2` | Assertion / Expectation Mismatch | Validation diff (`Expected` vs `Actual`), soft-assert failure, pagination displacement, or genuine product defect | Test step/feature (if stale expectation) or `Bug PRD` / `TBC` (if app defect) |
+| `CAT-2` | Assertion / Expectation Mismatch | Validation diff (`Expected` vs `Actual`), soft-assert failure, pagination displacement, or genuine product defect | Test step/feature (if stale expectation) or `Confirmed Defect` / `Pending Confirmation` (if app defect) |
 | `CAT-3A` | Strict-Mode / Locator Collision | `strict mode violation: resolved to N elements`, click hit unintended sibling/overlay | Page Object / locator scoping |
 | `CAT-3B` | Locator Timeout / Element Not Rendered | `TimeoutError`, disabled action button, virtualized column, empty placeholder row, unexpected redirect instead of modal | Page Object, wait signal, or upstream `CAT-1` empty data |
 | `CAT-4` | Connectivity / Auth / Environment | `ERR_CONNECTION_REFUSED`, expired session, unexpected `/login`, missing local server | Environment / server restart / auth refresh (not test logic) |
 | `CAT-5` | Undefined Step, Fixture, or Test Discovery Wiring | Undefined/ambiguous BDD step, missing fixture/import, or test unregistered in runner config | Step definitions, test fixtures, or runner config (per framework adapter) |
-| `CAT-6` | Unclassified / Multi-Layer (Placeholder) | Parser could not auto-classify, or symptom spans UI + API without clear owner | Must be resolved in Phase 2 into `CAT-1`..`CAT-5` or `Bug PRD` / `TBC` |
+| `CAT-6` | Unclassified / Multi-Layer (Placeholder) | Parser could not auto-classify, or symptom spans UI + API without clear owner | Must be resolved in Phase 2 into `CAT-1`..`CAT-5` or `Confirmed Defect` / `Pending Confirmation` |
 
 Note: A CI test that passed only on retry is a flaky finding — reproduce using the adapter's `repeat_command` / `parallel_command` before classifying (`00-qa-principles.md` §6 C6).
 
@@ -60,7 +60,7 @@ Note: A CI test that passed only on retry is a flaky finding — reproduce using
    - **Hypothesis-First Single-Probe RCA:** When suspecting a mock/API/ORM/DB parity gap (e.g., Prismock, `$queryRaw`, webhook), run **1** focused diagnostic `GET` probe or unit-test assertion printing the exact affected row/response body to prove or falsify the hypothesis immediately, instead of reading 5–10+ source files speculatively.
    - **Isolate Local ORM / Harness Bugs:** When a local `500` contradicts clean production service code, reproduce minimally at the mock/ORM unit-test layer before editing harness code.
 5. **Rank & Falsify Hypotheses:** Rank hypotheses by evidence strength and cheapest falsification check. Stop as soon as **one mechanism explains all observed evidence**. If 3 hypotheses are falsified without a proven cause, stop and report what was ruled out and what evidence is missing.
-6. **Apply the Bug PRD Gate:** If evidence points to production code, execute Section 3 of `00-qa-principles.md` (`Bug PRD` vs `TBC`).
+6. **Apply the Defect Confirmation Gate:** If evidence points to production code, execute Section 3 of `00-qa-principles.md` (`Confirmed Defect` vs `Pending Confirmation`).
 
 *Checkpoint:* **Analyze only** stops here. **Analyze then confirm** presents the fix plan and waits for approval. For **Orchestrator** handoff (`Analyze and fix`), end Phase 2 with a compact **Plan/Triage Summary** (proven cause, target file/layer, exact isolated test command) so Phase 3 + `02-qa-release-check.md` can be executed mechanically by a lightweight Executor.
 
@@ -73,7 +73,7 @@ Note: A CI test that passed only on retry is a flaky finding — reproduce using
    - Timing signal / dialog / redirect / stale expectation / step or test wiring: Test/spec file, fixture, or BDD feature/step file.
    - Local-only auth or URL parity: Support/adapter layer strictly gated by local-mode flag.
    - Missing mock / seed / raw-SQL / webhook parity: Test harness (e.g., `libs/test/` or project equivalent).
-   - Confirmed `Bug PRD`: Zero code edits; keep assertion strict and log in project defect tracker.
+   - `Confirmed Defect`: Zero code edits; keep assertion strict and log in project defect tracker.
 2. **Red Before Green (Matched to Layer):**
    - Test harness fix: add or extend a fast unit/contract test that fails before the fix.
    - Test-layer fix: the fresh failing run (or `[SOFT-ASSERT FAIL]` row) from Phase 1/2 is the red proof.
@@ -92,7 +92,7 @@ Proceed directly to `02-qa-release-check.md` once the patch is in place.
 3. **Root Cause & Evidence:** Proven mechanism, `CAT-1..6`, owning layer, key evidence (plus ruled-out hypotheses if relevant).
 4. **Changes Made:** Files modified per repo (1 line each: what changed and why that layer).
 5. **Verification Results:** Exact commands, exit codes, scenario counts, and timestamp-matched failure/bug report audit.
-6. **Remaining Risks / Lesson Candidate:** Any `Bug PRD` / `TBC`, server restarts performed, unverified items, and (optional) 1 proposed entry for `../adapter/project-lessons.md`.
+6. **Remaining Risks / Lesson Candidate:** Any `Confirmed Defect` / `Pending Confirmation`, server restarts performed, unverified items, and (optional) 1 proposed entry for `../adapter/project-lessons.md`.
 
 ---
 *Consolidated from `investigate-first`, `surgical-patch`, `fix-failing-test`, `cucumber-json-failure-triage` (skill & steering — adding missing `CAT-6` definition), and `fe-widget-failure-root-cause`.*

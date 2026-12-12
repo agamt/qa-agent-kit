@@ -2,11 +2,11 @@
 
 > Copy this file to `qa-agent-kit/adapter/project-lessons.md` during Phase 0 onboarding (`../core/05-project-onboarding.md`).
 
-Proven runtime, harness, and DOM pitfalls for `<project-name>`. Scan the relevant section before opening deep source code during triage, and check Section 1 before labeling any failure a `Bug PRD`.
+Proven runtime, harness, and DOM pitfalls for `<project-name>`. Scan the relevant section before opening deep source code during triage, and check Section 1 before labeling any failure a `Confirmed Defect`.
 
 ---
 
-## 1. Local vs Dev Parity Gaps (Rule Out First Before Calling `Bug PRD`)
+## 1. Local vs Dev Parity Gaps (Rule Out First Before Calling `Confirmed Defect`)
 
 | Symptom Seen Locally | Local-Only Cause | Proven Fix / Shim |
 |---|---|---|
