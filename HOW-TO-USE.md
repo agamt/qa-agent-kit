@@ -56,20 +56,29 @@ Ikuti langkah berikut saat memasang `qa-agent-kit` ke repository baru (ditandai 
 
 ---
 
-## 3. Panduan Memilih Model & Mengatur Sesi
+## 3. Panduan Memilih Model (Universal `M0–M3`), Strategi Hemat Token & Sesi
 
-Pilih mode model sesuai kompleksitas tugas agar kuota tetap hemat:
+Agar `qa-agent-kit` bisa dipakai di **semua IDE AI** (Antigravity, Kiro, Cursor, Claude Code, Windsurf, OpenCode, Copilot, dll.), pemilihan model memakai **4 Capability Tier universal (`M0–M3`)** — bukan nama merek model tertentu (definisi kanonis ada di `core/00-qa-principles.md` §2):
 
-| Jenis Tugas | Mode / Model | Alasan |
+| Tier Universal | Jenis Tugas | Contoh Padanan Model (Lintas IDE — Opsional) |
 |---|---|---|
-| Perbaikan mekanis (selector `CAT-3A/3B`, wiring `CAT-5`, edit 1 file, dry-run) | **Standalone `Hydrogen`** | Eksekusi langsung dan verifikasi terisolasi tanpa planning berat. |
-| Authoring atau hardening 1 Wave, serta `Analyze and fix` multi-file | **`Orchestrator`** (`Neon` Plan -> `Hydrogen` Execute) | `Neon` menyusun rencana ringkas, lalu `Hydrogen` mengeksekusi patch dan gate. |
-| Onboarding Phase 0, analisa SIT/PRD, 5-layer audit, atau RCA lintas layer (`CAT-1`/`CAT-6`/`Confirmed Defect`) | **Standalone `Neon`** | Butuh penalaran lintas file dan pembuktian hipotesis yang ketat. |
+| **`M0` — Local Script (0-Token)** | Orientasi workspace, scan DOM/API, parse report JSON, cek static/forbidden/traceability (`scripts/`) | Skrip Node.js lokal (tanpa LLM) |
+| **`M1` — Fast / Economy** *(Low-Reasoning Executor)* | **Phase 3–4 (Execute):** coding `.spec.ts` dari `scenarios/*.md` yang sudah disetujui, perbaikan mekanis 1-file (`CAT-3A/3B/5`), run test & buat report | Antigravity: `Hydrogen Low` · Claude: `Haiku` · Gemini: `Flash Lite/Flash` · OpenAI: `Mini` |
+| **`M2` — Standard / Balanced** *(Mid-Reasoning Planner)* | **Phase 0–2 (Plan & Discover):** onboarding `adapter/`, eksplorasi multi-step (`capture-flow.mjs --flow`), analisa QA Thinking, Shift-Left `@api`/`@ui`, tulis `scenarios/*.md`, & triage normal | Antigravity: `Hydrogen Normal` · Claude: `Sonnet` · Gemini: `Pro/Standard` · OpenAI: `GPT Standard` |
+| **`M3` — Deep / Frontier** *(High-Reasoning Auditor)* | **Audit & Deep RCA:** `/qa-grill` Mode 1 & Mode 2 (khusus `P0/S1`, idealnya beda keluarga model), 5-layer coverage audit, RCA lintas layer (`CAT-1`/`CAT-6`), & bukti `Confirmed Defect` | Antigravity: `Neon Normal/High` · Claude: `Opus` · Gemini: `Ultra/High-Reasoning` · OpenAI: `o-series/Reasoning` |
+
+> **Catatan Referensi untuk AI:** `M0–M3` adalah panduan kapabilitas (*advisory*) untuk user/orchestrator, **bukan** perintah tool atau flag runtime. AI tidak perlu menolak tugas karena tidak tahu tier modelnya sendiri — cukup jalankan fase aktif sesuai aturan, lalu sarankan pindah tier (`M2` -> `M1` atau eskalasi ke `M3`) di catatan checkpoint/`Needs Human` bila perlu.
+
+### Tips Strategi Hemat Token (Teruji di Lapangan)
+1. **Selalu `M2` Plan → `M1` Execute (Jangan Dibalik):** Hindari memakai `M1` (*Fast/Low*) untuk Phase 0–2 (eksplorasi & desain skenario) karena cenderung boros retry dan sering melewatkan sinyal `@api`, edge case, atau format kontrak. Kunci dulu cetak biru di `scenarios/<domain>-<feature>.md` memakai **`M2`**, baru turunkan ke **`M1`** untuk implementasi `.spec.ts` yang bersifat mekanis.
+2. **Pakai `M3` Hanya untuk Audit *Read-Only* (`/qa-grill`) & Deep RCA:** Karena `/qa-grill` Mode 1 & Mode 2 hanya membaca file `scenarios/*.md`, `.spec.ts`, `git diff`, dan hasil parser teks di disk (tanpa mengulang eksplorasi browser), biaya token **`M3`** tetap sangat kecil tetapi efektif menangkap *blind spot* dan *false green* pada fitur `P0/S1`.
+3. **Utamakan `M0` (Skrip Lokal) Sebelum LLM:** Selalu jalankan `qa-snapshot.mjs`, `capture-flow.mjs`, `parse-playwright-json.mjs`, dan `run-qa-checks.mjs` agar AI hanya membaca ringkasan teks kecil (`~2–6 KB`), bukan HTML atau JSON mentah puluhan megabyte.
+4. **Hemat Kuota dengan Batas 2x Retry:** Jika **`M1`** gagal 2 kali berturut-turut pada error yang sama, jangan terus mengulang di `M1` — segera hentikan dan eskalasi ke **`M2`** (atau **`M3`** untuk RCA lintas file).
 
 ### Aturan Sesi & Wave
 - **1 Wave = 1 Sesi Chat:** Setelah satu Wave selesai dan lolos `02-qa-release-check.md`, minta agent menjalankan skill **`session-handoff`**, lalu buka **chat baru** untuk Wave berikutnya.
 - **Batas Retry Maksimal 2x:** Jika agent gagal 2 kali berturut-turut pada gejala yang sama, agent berhenti dan mengeskalasi ke Anda (`Needs Human`).
-- **Pisahkan Plan dan Execute:** Pastikan agent menyelesaikan daftar target file, layer, dan command uji terisolasi di fase *Plan/Triage* sebelum mulai mengedit kode.
+- **Pisahkan Plan dan Execute:** Pastikan agent menyelesaikan `scenarios/<domain>-<feature>.md` atau *Plan/Triage Summary* (daftar target file, layer, dan command uji terisolasi) sebelum mulai mengedit kode.
 
 ---
 
@@ -147,11 +156,11 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
   > "Jalankan Phase 0 Onboarding dari `qa-agent-kit/core/05-project-onboarding.md`. Mulai dengan `node qa-agent-kit/scripts/qa-snapshot.mjs`, lakukan *read-only discovery* struktur workspace, lalu siapkan `qa-agent-kit/adapter/project-profile.md`, `adapter/project-lessons.md`, dan `.env.example`/`.env` (jika belum ada). Jika belum ada test runner, tanyakan Stack Gate `Q1–Q3` terlebih dahulu."
 - **Analisa Kegagalan (Read-Only):**
   > "Analisa report test terbaru untuk fitur [nama fitur] (mode: Analyze only). Klasifikasikan CAT-1..6 dan tunjukkan root cause + buktinya."
-- **Perbaikan Terarah (Orchestrator):**
+- **Perbaikan Terarah (`M2` Plan → `M1` Execute):**
   > "Perbaiki test gagal di `[file.spec.ts / feature]` (mode: Analyze and fix). Buat Plan/Triage Summary dulu, patch layer tersempit, lalu jalankan qa-release-check."
-- **Audit Coverage (Standalone Neon):**
+- **Audit Coverage (`M3` — Deep Audit):**
   > "Lakukan 5-Layer Coverage Gap Audit untuk modul [nama modul] menggunakan `qa-planning-and-audit`, urutkan temuan berdasarkan S1–S4."
-- **Authoring 1 Wave (Orchestrator):**
+- **Authoring 1 Wave (`M2` Plan → `M1` Execute):**
   > "Kerjakan authoring Wave [N] untuk fitur [<domain>-<feature>]. Buat kontrak `scenarios/<domain>-<feature>.md` dulu (pisahkan `P0–P3` & `S1–S4`, sertakan `Discovery Evidence`) sebelum menulis kode test, verifikasi 1 spec terisolasi dulu sebelum folder gate, dan akhiri dengan `run-qa-checks.mjs --check-forbidden --check-traceability` serta qa-release-check."
 - **Pelajari Halaman Baru & Usulkan Skenario (Ramah Non-Teknis):**
   > "Pelajari halaman/alur `[URL halaman, mis. Checkout atau Report]` menggunakan `capture-flow.mjs` (`--discover`, lalu lanjutkan `--flow` untuk multi-step wizard sesuai batas mutasi). Jelaskan tombol, tabel, dan API dalam bahasa biasa, tandai langkah yang belum terjangkau sebagai `[UNEXPLORED]`, pisahkan `P0–P3` dari `S1–S4`, lalu tuliskan kontrak skenarionya ke `scenarios/<domain>-<feature>.md`."
@@ -180,6 +189,7 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
 ## 9. Catatan Istilah & Singkatan (Glossary)
 
 - **`§` (Section sign):** Singkatan dari **Section** / Bagian saat merujuk ke bagian dokumen (mis. `§2` = Section 2, `§6 C3` = Section 6 aturan C3).
+- **`M0–M3` (Model Capability Tiers):** 4 tingkat kapabilitas universal lintas IDE AI (`M0` skrip lokal 0-token, `M1` *Fast/Economy* untuk eksekusi mekanis, `M2` *Standard/Balanced* untuk onboarding/eksplorasi/planning, `M3` *Deep/Frontier* untuk audit *read-only* `/qa-grill` & RCA kompleks — lihat `core/00-qa-principles.md` §2).
 - **`P0–P3` (Priority):** Tingkat prioritas otomasi (`P0` Critical, `P1` High, `P2` Medium, `P3` Low), dipetakan ke Wave 1–4 di `core/04-core-qa-thinking.md` §3.
 - **`S1–S4` (Severity):** Tingkat keparahan risiko/defect (`S1` Critical/Blocker, `S2` High, `S3` Medium, `S4` Low), dipisahkan dari prioritas di `core/04-core-qa-thinking.md` §4.
 - **`Q1–Q3` (Stack Gate Questions):** 3 pertanyaan berurutan saat onboarding project baru — `Q1` target layer (`UI Web`/`API`/`Mobile`), `Q2` framework, `Q3` mode Playwright (`core/05-project-onboarding.md` §1).

@@ -2,7 +2,7 @@
 
 Universal, project-agnostic guardrails for Agentic QA execution. Project-specific paths, commands, and overrides belong exclusively in `../adapter/project-profile.md`.
 
-> **Notation:** `§N` means **Section N** (e.g., `§3` = Section 3, `§6 C2` = Section 6, rule C2). For `P0–P3`, `S1–S4`, `Q1–Q3`, and `CAT-1..6`, see `04-core-qa-thinking.md`, `05-project-onboarding.md`, and `01-triage-and-rca.md`.
+> **Notation:** `§N` means **Section N** (e.g., `§3` = Section 3, `§6 C2` = Section 6, rule C2). `M0–M3` are **Model Capability Tiers** (defined in `§2`, IDE/vendor-agnostic). For `P0–P3`, `S1–S4`, `Q1–Q3`, and `CAT-1..6`, see `04-core-qa-thinking.md`, `05-project-onboarding.md`, and `01-triage-and-rca.md`.
 
 ## 1. Non-Negotiable Boundaries
 
@@ -29,10 +29,12 @@ Universal, project-agnostic guardrails for Agentic QA execution. Project-specifi
   - **Mandatory Baseline (All Tracks, including `P2/P3`):** Forbidden-Fix rules (§1.4), Tautology check (`06` §5), static/forbidden scan, and diff boundary review apply to every test change so `@regression` never degrades.
   - **Fast Track** *(1-line locator/data fixes, static `P2/P3`)*: Baseline checks + focused proof only; skip Pre-Code Contract and Sabotage check.
   - **Senior Rigor Track** *(`P0/P1`, `S1/S2`, new core scenarios, financial/RBAC/state-machine flows, flaky-test fixes)*: Apply the unified Pre-Code & Post-Draft Rigor Gate (`06` §0, §5) including Can-Fail proof and Anti-Flake/Isolation run (`02` §1.5). For deep `CAT-1`/`CAT-6` RCA or audits, state one non-obvious **Reframe** check and one non-model **Outside Judge** signal (e.g., sabotage proof, `endpoint-ui-map/` diff, backend unit test list, or PO confirmation).
-- **Risk-Based Model Hint (Tool-Agnostic):**
-  - **0-Token Local Script:** Static type/lint, dry-run/step-map, JSON failure parsing, and DOM discovery (`scripts/`).
-  - **Fast / Executor Model (Low/Medium Reasoning):** Intake, selector checks, mechanical edits, boilerplate page objects/steps, and test runs under an explicit plan (avoid `High` reasoning on mechanical execution turns).
-  - **High-Reasoning Model:** Requirement/edge-case analysis, root-cause investigation, test architecture, `P0/P1` Adversarial Review, and periodic lessons promotion.
+- **Universal Model Capability Tiers (`M0–M3` — IDE & Vendor-Agnostic):**
+  - **`M0` (Local Script — 0-Token):** Static type/lint, dry-run/step-map, JSON failure parsing, and DOM discovery (`scripts/`).
+  - **`M1` (Fast / Economy — Low-Reasoning Executor):** Mechanical Phase 3–4 execution from an approved `scenarios/<domain>-<feature>.md` or Plan/Triage Summary (writing `.spec.ts`, 1-file `CAT-3A/3B/5` selector/wiring fixes, running tests & reports). Hard cap: max 2 retries per error -> escalate to `M2`/`M3`.
+  - **`M2` (Standard / Balanced — Mid-Reasoning Planner):** Default daily tier for Phase 0–2 (Onboarding, multi-step `capture-flow.mjs --flow` discovery, QA Thinking, Shift-Left `@api`/`@ui`, writing `scenarios/*.md`, and standard `Analyze and fix` triage).
+  - **`M3` (Deep / Frontier — High-Reasoning Auditor):** Read-only `/qa-grill` Mode 1 & Mode 2 cross-model audits (`P0/S1`, ideally a different model family than the author), 5-layer coverage audits, cross-layer `CAT-1`/`CAT-6` RCA, and `Confirmed Defect` proof.
+  - **AI Reference Note:** `M0–M3` are advisory capability hints for the user or orchestrator, **not** CLI flags or tool commands. Never refuse or stall because you cannot self-detect your model tier; execute the active phase normally, and suggest switching tiers (`M2` Plan -> `M1` Execute, or `M3` / a different model on a 2-retry block or Mode 2 audit) in your checkpoint or `Needs Human` note.
 - **Session & Wave Token Budget:** Keep **1 Wave = 1 focused session** (create a concise handoff before starting the next wave rather than growing a single chat across hundreds of turns), and combine safe read-only or mechanical commands (e.g., `tsc` + `test:dry`, or stop-process + port check) to avoid redundant full-context replays.
 - **Human Decision Gate (Mandatory):** Pause and defer to the human QA/owner (`Needs Human`) before deciding:
   - Whether unexpected app behavior is a genuine product bug (`Confirmed Defect`) vs an intended business rule (`Pending Confirmation`);

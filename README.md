@@ -97,7 +97,7 @@ flowchart LR
 
 Copy `core/` unchanged into any new project:
 
-- `00-qa-principles.md` — Defines core guardrails, Untrusted Content Guard, model routing, Defect Confirmation Gate (`Confirmed Defect` vs `Pending Confirmation`, plus `S2–S4` `test.fail()` CI lifecycle), 5 status labels, and CI-First rules (§6).
+- `00-qa-principles.md` — Defines core guardrails, Untrusted Content Guard, IDE-agnostic Model Capability Tiers (`M0–M3`), Defect Confirmation Gate (`Confirmed Defect` vs `Pending Confirmation`, plus `S2–S4` `test.fail()` CI lifecycle), 5 status labels, and CI-First rules (§6).
 - `01-triage-and-rca.md` — Runs token-lean failure triage (`CAT-1..6`), evidence-ranked RCA, narrowest-layer fixes, and safe reverts for dirty files.
 - `02-qa-release-check.md` — Enforces the release verification gate: static/forbidden/traceability checks, fresh proof, conditional can-fail checks, impact-based nearest gate, soft-assert audit, `git diff` review, and fail-closed CI exit rules (§6).
 - `03-lessons-and-review.md` — Maintains the rolling lessons log and periodic promotion/pruning workflow.
@@ -203,6 +203,7 @@ This table credits the source skills and concepts consolidated into `qa-agent-ki
 ## Notation & Glossary
 
 - **`§` (Section sign):** Shorthand for "Section" when cross-referencing a document (e.g., `§3` = Section 3, `§6` = Section 6).
+- **`M0–M3` (Model Capability Tiers):** IDE- and vendor-agnostic capability hints (`M0` 0-token local scripts, `M1` Fast/Economy mechanical executor, `M2` Standard/Balanced planner/discoverer, `M3` Deep/Frontier auditor & complex RCA; advisory only — defined in `core/00-qa-principles.md` §2).
 - **`P0–P3` (Priority):** Automation priority tiers (`P0` Critical, `P1` High, `P2` Medium, `P3` Low), mapped to execution Waves 1–4 in `core/04-core-qa-thinking.md` §3.
 - **`S1–S4` (Severity):** Risk and defect severity levels (`S1` Critical/Blocker, `S2` High, `S3` Medium, `S4` Low), kept separate from priority in `core/04-core-qa-thinking.md` §4.
 - **`Q1–Q3` (Stack Gate Questions):** Ordered Phase 0 onboarding questions — `Q1` target layers (UI/API/Mobile), `Q2` framework, `Q3` Playwright track (`core/05-project-onboarding.md` §1).

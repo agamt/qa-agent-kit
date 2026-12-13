@@ -51,7 +51,7 @@ Note: A CI test that passed only on retry is a flaky finding — reproduce using
 5. **Rank & Falsify Hypotheses:** Rank by evidence strength and cheapest check; stop once **one mechanism explains all evidence**. If 3 hypotheses fail, stop and report what was ruled out and what evidence is missing.
 6. **Defect Confirmation Gate:** Execute `00-qa-principles.md` §3 (`Confirmed Defect` vs `Pending Confirmation`) when production code is implicated.
 
-*Checkpoint:* **Analyze only** stops here. **Analyze then confirm** awaits approval. For **Orchestrator** (`Analyze and fix`), output a compact **Plan/Triage Summary** (proven cause, target file/layer, isolated test command) for Phase 3 + `02-qa-release-check.md`.
+*Checkpoint:* **Analyze only** stops here. **Analyze then confirm** awaits approval. For **Plan-then-Execute** (`Analyze and fix`, e.g., `M2` Plan -> `M1` Execute), output a compact **Plan/Triage Summary** (proven cause, target file/layer, isolated test command) for Phase 3 + `02-qa-release-check.md`.
 
 ---
 
