@@ -217,7 +217,7 @@ This table credits the source skills and concepts consolidated into `qa-agent-ki
 ## Notation & Glossary
 
 - **`§` (Section sign):** Shorthand for "Section" when cross-referencing a document (e.g., `§3` = Section 3, `§6` = Section 6).
-- **`M0–M3` (Model Capability Tiers):** IDE- and vendor-agnostic capability hints (`M0` 0-token local scripts, `M1` Fast/Economy mechanical executor, `M2` Standard/Balanced planner/discoverer, `M3` Deep/Frontier auditor & complex RCA; advisory only — defined in `core/00-qa-principles.md` §2).
+- **`M0–M3` (Model Capability Tiers):** IDE- and vendor-agnostic capability & effort hints (`M0` 0-token local scripts, `M1` Fast/Economy Worker `Low–Medium effort`, `M2` Standard/Balanced Planner `Medium effort`, `M3` Deep/Frontier Auditor/Complex Planner `High effort`; **Planner (`M2/M3`) -> Fresh Session -> Worker (`M1`)**; advisory only — defined in `core/00-qa-principles.md` §2).
 - **`P0–P3` (Priority):** Automation priority tiers (`P0` Critical, `P1` High, `P2` Medium, `P3` Low), mapped to execution Waves 1–4 in `core/04-core-qa-thinking.md` §3.
 - **`S1–S4` (Severity):** Risk and defect severity levels (`S1` Critical/Blocker, `S2` High, `S3` Medium, `S4` Low), kept separate from priority in `core/04-core-qa-thinking.md` §4.
 - **`Q1–Q3` (Stack Gate Questions):** Ordered Phase 0 onboarding questions — `Q1` target layers (UI/API/Mobile), `Q2` framework, `Q3` Playwright track (`core/05-project-onboarding.md` §1).

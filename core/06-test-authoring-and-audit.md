@@ -5,7 +5,7 @@ Framework-agnostic methodology for coverage gap audits, high-signal regression a
 ## 0. Plan vs Execute, Wave Boundary & Pre-Code Atomic Contract
 
 - **Plan vs Execute Split:** Keep **Plan/Audit** (gap list, Pre-Code Contract, concrete per-file tasks) separate from **Execute** (patch in safe order -> verify **1 isolated spec/scenario** before any folder/tier gate).
-- **1 Wave = 1 Chat Session:** After `02-qa-release-check.md` passes, run `session-handoff` and start a fresh chat for the next wave.
+- **1 Wave = 1 Chat Session (Context Handoff):** After `scenarios/<domain>-<feature>.md` is approved (and optional `/qa-grill` Mode 1), start test implementation in a **fresh session** (`M1` Worker) loading only the target spec contract, `_map.json`, and its direct POM/fixture. After `02-qa-release-check.md` passes, run `session-handoff` and start a fresh chat for the next wave.
 
 For `Senior Rigor Track` (`P0/P1`, `S1/S2`, new core scenarios, major refactors — skip for `Fast Track` 1-line tweaks or `P2–P3`), write a **4-line Pre-Code Contract** first:
 1. **Break Target ("Name the Break"):** Concrete production defect that would make this test fail.
