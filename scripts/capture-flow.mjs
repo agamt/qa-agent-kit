@@ -380,8 +380,8 @@ function pruneEmpty(obj) {
 }
 
 function enforceMapBudget(map, maxBytes = MAP_CAPS.maxBytes) {
-  const clone = JSON.parse(JSON.stringify(map));
-  const byteSize = () => Buffer.byteLength(JSON.stringify(clone), 'utf8');
+  let clone = JSON.parse(JSON.stringify(map));
+  const byteSize = (obj = clone) => Buffer.byteLength(JSON.stringify(obj, null, 2) + '\n', 'utf8');
   if (byteSize() <= maxBytes) return clone;
 
   let truncated = false;
@@ -432,17 +432,83 @@ function enforceMapBudget(map, maxBytes = MAP_CAPS.maxBytes) {
         truncated = true;
       }
     },
+    () => {
+      if (clone.ui?.data?.tables?.length > 1) {
+        clone.ui.data.tables = clone.ui.data.tables.slice(0, 1);
+        truncated = true;
+      }
+    },
+    () => {
+      if (clone.ui?.data?.tables) {
+        delete clone.ui.data.tables;
+        truncated = true;
+      }
+    },
+    () => {
+      if (Array.isArray(clone.net) && clone.net.length > 3) {
+        clone.net = clone.net.slice(0, 3);
+        truncated = true;
+      }
+    },
+    () => {
+      if (Array.isArray(clone.net) && clone.net.length > 0) {
+        delete clone.net;
+        truncated = true;
+      }
+    },
+    () => {
+      if (clone.ui?.feedback) {
+        delete clone.ui.feedback;
+        truncated = true;
+      }
+    },
+    () => {
+      if (clone.ui?.modals) {
+        delete clone.ui.modals;
+        truncated = true;
+      }
+    },
+    () => {
+      if (clone.err) {
+        delete clone.err;
+        truncated = true;
+      }
+    },
   ];
 
   for (const step of trimSteps) {
     if (byteSize() <= maxBytes) break;
     step();
   }
+
   if (truncated) {
     clone.meta = clone.meta || {};
     clone.meta.truncated = true;
   }
-  return pruneEmpty(clone);
+  clone = pruneEmpty(clone);
+
+  // Re-check after adding meta.truncated and shrink interactive/meta progressively if still over budget
+  while (byteSize(clone) > maxBytes && Array.isArray(clone.ui?.interactive) && clone.ui.interactive.length > 0) {
+    const curLen = clone.ui.interactive.length;
+    const nextLen = curLen > 10 ? Math.floor(curLen / 2) : curLen - 1;
+    clone.ui.interactive = clone.ui.interactive.slice(0, nextLen);
+    clone.meta = clone.meta || {};
+    clone.meta.truncated = true;
+    clone = pruneEmpty(clone);
+  }
+  if (byteSize(clone) > maxBytes && clone.ui) {
+    delete clone.ui;
+    clone.meta = clone.meta || {};
+    clone.meta.truncated = true;
+    clone = pruneEmpty(clone);
+  }
+  if (byteSize(clone) > maxBytes && clone.meta && typeof clone.meta.title === 'string') {
+    clone.meta.title = clone.meta.title.slice(0, 40);
+  }
+  if (byteSize(clone) > maxBytes && clone.meta && typeof clone.meta.url === 'string') {
+    clone.meta.url = clone.meta.url.slice(0, 60);
+  }
+  return clone;
 }
 
 function computeLineDiffCounts(beforeText, afterText) {
@@ -652,6 +718,34 @@ function initFlowTemplate(targetPath) {
   console.log(`Created starter flow template: ${resolved}`);
 }
 
+function resolveAuthContextOptions(authConfig = null, cliOptions = {}) {
+  const effective = cliOptions?.storageState
+    ? { mode: 'storage-state', storageState: cliOptions.storageState }
+    : authConfig || { mode: 'none' };
+  const mode = effective.mode || 'none';
+
+  if (mode === 'none') {
+    return { mode: 'none', storageState: undefined };
+  }
+  if (mode === 'persistent') {
+    return { mode: 'persistent', profileDir: effective.profileDir, storageState: undefined };
+  }
+  if (mode === 'storage-state') {
+    const rawPath = effective.storageState;
+    const statePath = rawPath ? path.resolve(rawPath) : '';
+    if (!statePath || !fs.existsSync(statePath)) {
+      throw new Error(`AUTH_STORAGE_STATE_MISSING: ${statePath || '(missing storageState path)'}`);
+    }
+    try {
+      fs.accessSync(statePath, fs.constants.R_OK);
+    } catch (err) {
+      throw new Error(`AUTH_STORAGE_STATE_MISSING: ${statePath} (${err.message})`);
+    }
+    return { mode: 'storage-state', storageState: statePath };
+  }
+  return { mode, storageState: undefined };
+}
+
 async function launchBrowserContext(playwright, opts) {
   const { channel, headed, viewport, auth } = opts;
   const channelsToTry =
@@ -700,7 +794,7 @@ async function launchBrowserContext(playwright, opts) {
   if (!browser) throw lastErr;
 
   const contextOpts = { viewport };
-  if (auth?.storageState && fs.existsSync(auth.storageState)) {
+  if (auth?.mode === 'storage-state' && auth?.storageState) {
     contextOpts.storageState = auth.storageState;
   }
   const context = await browser.newContext(contextOpts);
@@ -824,43 +918,91 @@ function resolvePlaywrightLocator(page, rawSelector) {
   return parsed.options ? page[parsed.method](parsed.arg, parsed.options) : page[parsed.method](parsed.arg);
 }
 
-async function resolveScopeLocator(page, within) {
+async function resolveScopeLocator(page, within, timeout = 30000) {
   if (within) {
-    const loc = resolvePlaywrightLocator(page, within).first();
-    if ((await loc.count()) > 0) return loc;
+    let loc;
+    try {
+      loc = resolvePlaywrightLocator(page, within);
+    } catch (err) {
+      throw new Error(`SCOPE_INVALID: Invalid scope selector "${within}" (${err?.message || err})`);
+    }
+    try {
+      await loc.first().waitFor({ state: 'attached', timeout });
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (/SyntaxError|not a valid selector|Unexpected token|Unsupported/i.test(msg)) {
+        throw new Error(`SCOPE_INVALID: Invalid scope selector "${within}" (${msg})`);
+      }
+      // Check count after timeout so missing scope always throws SCOPE_NOT_FOUND
+    }
+    let count;
+    try {
+      count = await loc.count();
+    } catch (err) {
+      throw new Error(`SCOPE_INVALID: Invalid scope selector "${within}" (${err?.message || err})`);
+    }
+    if (count === 0) {
+      throw new Error(`SCOPE_NOT_FOUND: Explicit scope "${within}" matched 0 elements.`);
+    }
+    if (count > 1) {
+      throw new Error(`SCOPE_AMBIGUOUS: Explicit scope "${within}" matched ${count} elements (expected 1).`);
+    }
+    return loc.first();
   }
   const main = page.locator('main').first();
   if ((await main.count()) > 0) return main;
   return page.locator('body');
 }
 
-function redactMapStrings(node, enabled, extraPatterns) {
-  if (!enabled) return node;
-  if (typeof node === 'string') return redactText(node, true, extraPatterns);
-  if (Array.isArray(node)) return node.map((x) => redactMapStrings(x, enabled, extraPatterns));
-  if (node && typeof node === 'object') {
+function redactArtifactDeep(value, redactEnabled = true, extraPatterns = []) {
+  if (!redactEnabled || value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    const urlRedacted = /^https?:\/\//i.test(value) ? redactUrl(value) : value;
+    return redactText(urlRedacted, true, extraPatterns);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactArtifactDeep(item, true, extraPatterns));
+  }
+  if (typeof value === 'object') {
     const out = {};
-    for (const [k, v] of Object.entries(node)) {
-      if (k === 'loc' || k === 'role' || k === 'type' || k === 'path' || k === 'm') {
-        out[k] = v;
-      } else {
-        out[k] = redactMapStrings(v, enabled, extraPatterns);
-      }
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = redactArtifactDeep(v, true, extraPatterns);
     }
     return out;
   }
-  return node;
+  return value;
+}
+
+function assertScopedContent(content, expectContains, expectNotContains, label = 'scoped content') {
+  const hay = String(content || '');
+  if (Array.isArray(expectContains)) {
+    for (const expected of expectContains) {
+      if (!hay.includes(expected)) {
+        throw new Error(`${label} expectContains failed: "${expected}" not found`);
+      }
+    }
+  }
+  if (Array.isArray(expectNotContains)) {
+    for (const forbidden of expectNotContains) {
+      if (hay.includes(forbidden)) {
+        throw new Error(`${label} expectNotContains failed: "${forbidden}" still present`);
+      }
+    }
+  }
+}
+
+function redactMapStrings(node, enabled, extraPatterns) {
+  return redactArtifactDeep(node, enabled, extraPatterns);
 }
 
 async function buildKnowledgeMap(page, opts) {
-  const { within, viewport, netMap, networkFailures, consoleErrors, shouldRedact, extraRedact } = opts;
+  const { within, timeout = 30000, viewport, netMap, networkFailures, consoleErrors, shouldRedact, extraRedact } = opts;
   const url = redactUrl(page.url());
   const title = redactText(await page.title().catch(() => ''), shouldRedact, extraRedact);
 
-  const domResult = await page
-    .evaluate(
-      ({ withinSel, caps }) => {
-        const isVisible = (el) => {
+  const explicitScope = within ? await resolveScopeLocator(page, within, timeout) : null;
+  const runSweep = (rootEl, { withinSel, caps }) => {
+    const isVisible = (el) => {
           if (!el || el.nodeType !== 1) return false;
           if (typeof el.checkVisibility === 'function') {
             if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
@@ -1005,8 +1147,8 @@ async function buildKnowledgeMap(page, opts) {
         let scopeLabel = 'body';
         let portals = [];
 
-        if (withinSel) {
-          primaryRoot = document.querySelector(withinSel) || document.querySelector('main') || document.body;
+        if (withinSel && rootEl) {
+          primaryRoot = rootEl;
           scopeLabel = withinSel;
         } else {
           const mainEl = document.querySelector('main');
@@ -1252,8 +1394,9 @@ async function buildKnowledgeMap(page, opts) {
           feedback.push(entry);
         };
 
+        const queryScopeRoot = withinSel && primaryRoot ? primaryRoot : document;
         for (const el of Array.from(
-          document.querySelectorAll('[role="alert"],[role="status"],[aria-live="assertive"],[aria-live="polite"]')
+          queryScopeRoot.querySelectorAll('[role="alert"],[role="status"],[aria-live="assertive"],[aria-live="polite"]')
         )) {
           if (!isVisible(el)) continue;
           const text = clean(el.innerText, 120);
@@ -1265,7 +1408,7 @@ async function buildKnowledgeMap(page, opts) {
           pushFeedback(entry);
         }
 
-        for (const el of Array.from(document.querySelectorAll('[aria-invalid="true"]'))) {
+        for (const el of Array.from(queryScopeRoot.querySelectorAll('[aria-invalid="true"]'))) {
           if (!isVisible(el)) continue;
           const errId = el.getAttribute('aria-errormessage') || el.getAttribute('aria-describedby');
           let errText = '';
@@ -1288,7 +1431,7 @@ async function buildKnowledgeMap(page, opts) {
 
         // Modals / Dialogs
         const modals = [];
-        for (const dlg of Array.from(document.querySelectorAll('[role="dialog"],[aria-modal="true"]'))) {
+        for (const dlg of Array.from(queryScopeRoot.querySelectorAll('[role="dialog"],[aria-modal="true"]'))) {
           if (modals.length >= caps.maxModals) break;
           if (!isVisible(dlg)) continue;
           const title =
@@ -1313,14 +1456,18 @@ async function buildKnowledgeMap(page, opts) {
             modals,
           },
         };
-      },
-      { withinSel: within || null, caps: MAP_CAPS }
-    )
-    .catch(() => ({
-      scopeLabel: within || 'body',
-      totalInteractiveMatched: 0,
-      ui: { interactive: [], data: { tables: [], lists: [], outline: [] }, feedback: [], modals: [] },
-    }));
+  };
+
+  const domResult = explicitScope
+    ? await explicitScope.evaluate(runSweep, { withinSel: within, caps: MAP_CAPS })
+    : await page
+        .locator(':root')
+        .evaluate(runSweep, { withinSel: null, caps: MAP_CAPS })
+        .catch(() => ({
+          scopeLabel: 'body',
+          totalInteractiveMatched: 0,
+          ui: { interactive: [], data: { tables: [], lists: [], outline: [] }, feedback: [], modals: [] },
+        }));
 
   const net = Array.from(netMap.values())
     .slice(0, MAP_CAPS.maxNetEndpoints)
@@ -1365,10 +1512,10 @@ async function buildKnowledgeMap(page, opts) {
   return enforceMapBudget(rawMap, MAP_CAPS.maxBytes);
 }
 
-async function buildCompactSnapshot(page, within) {
-  const scope = await resolveScopeLocator(page, within);
+async function buildCompactSnapshot(page, within, timeout = 30000) {
+  const scope = await resolveScopeLocator(page, within, timeout);
   const url = redactUrl(page.url());
-  const title = await page.title().catch(() => '');
+  const title = within ? '' : await page.title().catch(() => '');
 
   let ariaText = '';
   if (typeof scope.ariaSnapshot === 'function') {
@@ -1420,7 +1567,7 @@ async function buildCompactSnapshot(page, within) {
 
   const lines = [
     `URL: ${url}`,
-    `Title: ${title}`,
+    ...(within ? [`Scope: ${within}`] : [`Title: ${title}`]),
     `Interactive Elements (${inventory.shown}/${inventory.totalMatched}):`,
     ...inventory.items.map((x) => `- ${x}`),
   ];
@@ -1627,6 +1774,7 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
       await flushPendingNetReads(pendingNetReads);
       const mapObj = await buildKnowledgeMap(page, {
         within: step.within,
+        timeout,
         viewport,
         netMap,
         networkFailures,
@@ -1634,25 +1782,14 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
         shouldRedact,
         extraRedact,
       });
+      const safeMapObj = redactArtifactDeep(mapObj, shouldRedact, extraRedact);
       const fileName = step.file || '_map.json';
       const outPath = path.join(runDir, fileName);
-      const serialized = JSON.stringify(mapObj, null, 2) + '\n';
+      const serialized = JSON.stringify(safeMapObj, null, 2) + '\n';
       fs.writeFileSync(outPath, serialized, 'utf8');
 
-      if (Array.isArray(step.expectContains)) {
-        for (const expected of step.expectContains) {
-          if (!serialized.includes(expected)) {
-            throw new Error(`dumpMap expectContains failed: "${expected}" not found in ${fileName}`);
-          }
-        }
-      }
-      if (Array.isArray(step.expectNotContains)) {
-        for (const forbidden of step.expectNotContains) {
-          if (serialized.includes(forbidden)) {
-            throw new Error(`dumpMap expectNotContains failed: "${forbidden}" still present in ${fileName}`);
-          }
-        }
-      }
+      const scopedUiText = JSON.stringify(safeMapObj.ui || {}, null, 2);
+      assertScopedContent(scopedUiText, step.expectContains, step.expectNotContains, `dumpMap (${fileName})`);
 
       if (step.compareTo) {
         const prevPath = path.join(runDir, step.compareTo);
@@ -1660,7 +1797,7 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
           throw new Error(`compareTo file not found in runDir: ${prevPath}`);
         }
         const prevMap = JSON.parse(fs.readFileSync(prevPath, 'utf8'));
-        const delta = computeMapDelta(prevMap, mapObj, step.compareTo, fileName);
+        const delta = computeMapDelta(prevMap, safeMapObj, step.compareTo, fileName);
         const deltaFile =
           step.deltaFile ||
           (fileName === '_map.json' ? '_delta.json' : fileName.replace(/\.json$/i, '.delta.json'));
@@ -1677,26 +1814,13 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
       break;
     }
     case 'dumpSnapshot': {
-      const rawText = await buildCompactSnapshot(page, step.within);
+      const rawText = await buildCompactSnapshot(page, step.within, timeout);
       const text = redactText(rawText, shouldRedact, extraRedact);
       const fileName = step.file || '_snapshot.txt';
       const outPath = path.join(runDir, fileName);
       fs.writeFileSync(outPath, text, 'utf8');
 
-      if (Array.isArray(step.expectContains)) {
-        for (const expected of step.expectContains) {
-          if (!text.includes(expected)) {
-            throw new Error(`dumpSnapshot expectContains failed: "${expected}" not found in ${fileName}`);
-          }
-        }
-      }
-      if (Array.isArray(step.expectNotContains)) {
-        for (const forbidden of step.expectNotContains) {
-          if (text.includes(forbidden)) {
-            throw new Error(`dumpSnapshot expectNotContains failed: "${forbidden}" still present in ${fileName}`);
-          }
-        }
-      }
+      assertScopedContent(text, step.expectContains, step.expectNotContains, `dumpSnapshot (${fileName})`);
 
       if (step.compareTo) {
         const prevPath = path.join(runDir, step.compareTo);
@@ -1711,7 +1835,7 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
       break;
     }
     case 'dumpHtml': {
-      const scope = await resolveScopeLocator(page, step.within);
+      const scope = await resolveScopeLocator(page, step.within, timeout);
       let html = await scope.evaluate((el) => el.outerHTML).catch(() => '');
       html = redactText(html, shouldRedact, extraRedact);
       if (html.length > MAX_HTML_BYTES) {
@@ -1723,8 +1847,9 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
     }
     case 'probe': {
       const info = await runProbe(page, step.selector, step.extraPopupSelectors);
+      const safeInfo = redactArtifactDeep(info, shouldRedact, extraRedact);
       const outPath = path.join(runDir, step.file || '_probe.json');
-      fs.writeFileSync(outPath, JSON.stringify(info, null, 2) + '\n', 'utf8');
+      fs.writeFileSync(outPath, JSON.stringify(safeInfo, null, 2) + '\n', 'utf8');
       break;
     }
     case 'screenshot': {
@@ -1806,8 +1931,12 @@ async function main() {
   } else {
     const rawFlow = fs.readFileSync(path.resolve(args.flow), 'utf8').replace(/^\uFEFF/, '');
     flow = JSON.parse(rawFlow);
+    if (!Array.isArray(flow.steps) || flow.steps.length === 0) {
+      throw new Error('EMPTY_FLOW_STEPS: Flow must define a non-empty steps[] array.');
+    }
   }
 
+  const resolvedAuth = resolveAuthContextOptions(flow.auth, { storageState: args.storageState });
   const now = new Date();
   const runId = formatRunId(now);
   const runDir = path.join(args.out, runId);
@@ -1820,7 +1949,7 @@ async function main() {
     channel: args.channel,
     headed: args.headed,
     viewport,
-    auth: flow.auth,
+    auth: resolvedAuth,
   });
 
   const networkFailures = [];
@@ -1977,6 +2106,7 @@ async function main() {
         await flushPendingNetReads(pendingNetReads);
         const failMap = await buildKnowledgeMap(page, {
           within: step.within,
+          timeout: step.timeout || args.timeout,
           viewport,
           netMap,
           networkFailures,
@@ -1985,12 +2115,14 @@ async function main() {
           extraRedact,
         }).catch(() => null);
         if (failMap) {
-          fs.writeFileSync(path.join(runDir, '_failure.map.json'), JSON.stringify(failMap, null, 2) + '\n', 'utf8');
+          const safeFailMap = redactArtifactDeep(failMap, shouldRedact, extraRedact);
+          fs.writeFileSync(path.join(runDir, '_failure.map.json'), JSON.stringify(safeFailMap, null, 2) + '\n', 'utf8');
           failedStep.failureMap = '_failure.map.json';
         }
+        const safeFailedStep = redactArtifactDeep(failedStep, shouldRedact, extraRedact);
         fs.writeFileSync(
           path.join(runDir, '_failure-probe.json'),
-          JSON.stringify(failedStep, null, 2) + '\n',
+          JSON.stringify(safeFailedStep, null, 2) + '\n',
           'utf8'
         );
         break;
@@ -2040,7 +2172,8 @@ async function main() {
       elapsedMs: Date.now() - startedAt,
       runDir,
     };
-    fs.writeFileSync(path.join(runDir, '_summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
+    const safeSummary = redactArtifactDeep(summary, shouldRedact, extraRedact);
+    fs.writeFileSync(path.join(runDir, '_summary.json'), JSON.stringify(safeSummary, null, 2) + '\n', 'utf8');
 
     console.log(
       `[${summary.status}] runId=${runId} steps=${completedSteps}/${steps.length} api=${netMap.size} netErr=${networkFailures.length} consoleErr=${consoleErrors.length} elapsed=${summary.elapsedMs}ms out=${runDir}`
@@ -2071,6 +2204,7 @@ export {
   parseArgs,
   redactUrl,
   redactText,
+  redactArtifactDeep,
   normalizeApiPath,
   extractJsonSchema,
   extractRequestMeta,
@@ -2079,6 +2213,10 @@ export {
   computeMapDelta,
   computeLineDiffCounts,
   buildKnowledgeMap,
+  buildCompactSnapshot,
+  assertScopedContent,
+  resolveScopeLocator,
+  resolveAuthContextOptions,
   parsePlaywrightLocatorExpr,
   resolvePlaywrightLocator,
 };

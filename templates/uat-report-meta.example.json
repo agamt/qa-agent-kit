@@ -3,7 +3,7 @@
   "release": "v1.0.0 / Sprint 12",
   "targetEnv": "staging",
   "buildCommit": "abc1234",
-  "recommendation": "Ready to Ship",
+  "releaseRecommendation": "Pending QA Review",
   "executiveSummary": "All core user journeys (@smoke and @critical) passed on staging with masked UAT final-state evidence. Zero S1/S2 blockers remain.",
   "inScope": [
     "auth-login (AUTH-01..03)",

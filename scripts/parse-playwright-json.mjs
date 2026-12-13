@@ -28,6 +28,8 @@ Options:
   --evidence-dir <dir>   Directory for extracted screenshot PNGs (default: <dirname(html)>/evidence)
   --title <text>         Optional report title override
   --now <ISO|YYYY-MM-DD> Reference UTC date/timestamp for deterministic checks & archive naming
+  --require-tier <tiers> Comma-separated or repeated required tiers (e.g. smoke,critical)
+  --allow-partial-tiers  Allow runs where @smoke tests exist but 0 passed (triage mode)
   --history              Force enable per-run archiving (overrides CI=true)
   --no-history           Force disable per-run archiving
   --label <string>       Run context label (e.g. init, regression, retest-BUG-12, uat)
@@ -39,7 +41,16 @@ Options:
 }
 
 export function parseArgs(argv) {
-  const args = { files: [], failOnFlaky: false, noExitFail: false, history: false, noHistory: false, reindex: false };
+  const args = {
+    files: [],
+    requireTiers: [],
+    allowPartialTiers: false,
+    failOnFlaky: false,
+    noExitFail: false,
+    history: false,
+    noHistory: false,
+    reindex: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--help' || k === '-h') args.help = true;
@@ -50,6 +61,13 @@ export function parseArgs(argv) {
     else if (k === '--evidence-dir' && argv[i + 1]) args.evidenceDir = argv[++i];
     else if (k === '--title' && argv[i + 1]) args.title = argv[++i];
     else if (k === '--now' && argv[i + 1]) args.now = argv[++i];
+    else if (k === '--require-tier' && argv[i + 1]) {
+      const raw = argv[++i];
+      for (const part of raw.split(',')) {
+        const t = part.trim().toLowerCase();
+        if (t) args.requireTiers.push(t.startsWith('@') ? t : `@${t}`);
+      }
+    } else if (k === '--allow-partial-tiers') args.allowPartialTiers = true;
     else if (k === '--history') args.history = true;
     else if (k === '--no-history') args.noHistory = true;
     else if (k === '--label' && argv[i + 1]) args.label = argv[++i];
@@ -98,7 +116,7 @@ function extractErrorsFromResult(result) {
   return [];
 }
 
-function extractImageAttachments(result) {
+function extractImageAttachments(result, fallbackSourceDir = null) {
   if (!result || !Array.isArray(result.attachments)) return [];
   return result.attachments
     .filter((a) => a && typeof a.contentType === 'string' && a.contentType.toLowerCase().startsWith('image/'))
@@ -107,12 +125,13 @@ function extractImageAttachments(result) {
       contentType: a.contentType,
       path: a.path ? String(a.path) : null,
       body: typeof a.body === 'string' ? a.body : null,
+      sourceDir: a.sourceDir || fallbackSourceDir || null,
     }));
 }
 
-function extractSoftFindingsFromResult(result) {
+function extractSoftFindingsFromResult(result, { includeErrors = true } = {}) {
   if (!result) return [];
-  const findings = [...extractErrorsFromResult(result)];
+  const findings = includeErrors ? [...extractErrorsFromResult(result)] : [];
   const attachments = Array.isArray(result.attachments) ? result.attachments : [];
   for (const a of attachments) {
     if (!a || !/soft[-_ ]?assert|finding|validation[-_ ]?fail/i.test(String(a.name || ''))) continue;
@@ -252,8 +271,29 @@ function collectTests(suite, titlePath = [], acc = []) {
   return acc;
 }
 
+const VALID_EXEC_STATUSES = new Set(['passed', 'failed', 'timedOut', 'interrupted', 'skipped']);
+const CUCUMBER_STATUSES = new Set(['passed', 'failed', 'pending', 'undefined', 'skipped', 'ambiguous', 'unknown']);
+const CLOSED_DEFECT_STATUSES = new Set([
+  'closed',
+  'resolved',
+  'verified',
+  'fixed',
+  'done',
+  "won't fix",
+  'wontfix',
+  'duplicate',
+]);
+
+function normalizeCucumberStatus(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  return CUCUMBER_STATUSES.has(s) ? s : 'unknown';
+}
+
 export function classifyTest(t) {
-  const results = t.results;
+  const results = Array.isArray(t.results) ? t.results : [];
+  if (results.length === 0 || !results.some((r) => r && VALID_EXEC_STATUSES.has(r.status))) {
+    return 'invalid';
+  }
   const expected = t.expectedStatus || 'passed';
   const lastResult = results[results.length - 1];
   const hasMismatchAttempt = results.some((r) => r.status !== expected && r.status !== 'skipped');
@@ -271,7 +311,8 @@ export function classifyTest(t) {
   if (t.status === 'unexpected') return 'failed';
   if (hasMismatchAttempt && lastMatchesExpected) return 'flaky';
   if (lastResult && lastResult.status !== expected) return 'failed';
-  return 'passed';
+  if (lastResult && VALID_EXEC_STATUSES.has(lastResult.status)) return 'passed';
+  return 'invalid';
 }
 
 function extractProfile(data) {
@@ -293,32 +334,219 @@ function extractProfile(data) {
   };
 }
 
-function computeCanonicalStatus(summary) {
-  if (summary.globalErrors.length > 0) {
-    return ['Fail', `${summary.globalErrors.length} top-level global/setup error(s) detected.`];
+export function evaluateReleaseGate(analysis, options = {}) {
+  const {
+    requireTiers = [],
+    allowPartialTiers = false,
+    failOnFlaky = false,
+    meta = null,
+    evidenceSummary = analysis.evidenceSummary || null,
+    isUatMode = Boolean(evidenceSummary && evidenceSummary.isUatMode),
+  } = options;
+
+  const counts = analysis.counts || { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0, invalid: 0, pending: 0, incomplete: 0 };
+  const tiers = analysis.tiers || {};
+  const globalErrors = Array.isArray(analysis.globalErrors) ? analysis.globalErrors : [];
+  const quarantineViolations = Array.isArray(analysis.quarantineViolations) ? analysis.quarantineViolations : [];
+  const quarantinedItems = Array.isArray(analysis.quarantinedItems) ? analysis.quarantinedItems : [];
+  const softFindingItems = Array.isArray(analysis.softFindingItems) ? analysis.softFindingItems : [];
+
+  const defects = meta && Array.isArray(meta.defects) ? meta.defects : [];
+  const openBlockers = defects.filter((d) => {
+    const isConfirmed = String(d && d.classification ? d.classification : '').trim().toLowerCase() === 'confirmed defect';
+    const isS1S2 = /^s[12]$/i.test(String(d && d.severity ? d.severity : '').trim());
+    const status = String(d && d.status ? d.status : '').trim().toLowerCase();
+    const isClosed = status !== '' && CLOSED_DEFECT_STATUSES.has(status);
+    return isConfirmed && isS1S2 && !isClosed;
+  }).length;
+
+  const reasons = [];
+  if (globalErrors.length > 0) {
+    reasons.push(`GLOBAL_ERRORS: ${globalErrors.length} top-level global/setup error(s) detected.`);
   }
-  if (summary.counts.total === 0) {
-    return ['Fail', '0 tests executed (Exit-0 Guard violation — check tag/grep filter or runner config).'];
+  if (counts.total === 0) {
+    reasons.push('ZERO_TESTS_EXECUTED: 0 tests executed (Exit-0 Guard violation — check tag/grep filter or runner config).');
   }
-  if (summary.counts.failed > 0) {
-    return ['Fail', `${summary.counts.failed} hard test failure(s) remain.`];
+  if ((counts.invalid || 0) > 0) {
+    reasons.push(`INVALID_OR_EMPTY_TEST_RESULT: ${counts.invalid} test(s) have empty results[] or invalid execution status.`);
   }
-  if (summary.quarantineViolations.length > 0) {
-    return ['Fail', `${summary.quarantineViolations.length} @quarantine governance violation(s) detected.`];
+  if ((counts.incomplete || 0) > 0 || (counts.pending || 0) > 0) {
+    reasons.push(
+      `INCOMPLETE_CUCUMBER_STEPS: ${counts.incomplete || 0} incomplete scenario(s) (${counts.pending || 0} with pending steps).`,
+    );
   }
-  if (summary.counts.passed === 0 && summary.counts.flaky === 0) {
-    return [
-      'Fail',
-      `0 tests passed (${summary.counts.skipped}/${summary.counts.total} skipped — all-skipped Exit-0 Guard violation).`,
-    ];
+  if (counts.failed > 0) {
+    reasons.push(`HARD_TEST_FAILURES: ${counts.failed} hard test failure(s) remain.`);
   }
-  if (summary.counts.flaky > 0 || summary.softFindingItems.length > 0) {
+  if (quarantineViolations.length > 0) {
+    reasons.push(`QUARANTINE_VIOLATIONS: ${quarantineViolations.length} @quarantine governance violation(s) detected.`);
+  }
+  if (counts.total > 0 && counts.passed === 0 && counts.flaky === 0 && (counts.invalid || 0) === 0 && (counts.incomplete || 0) === 0) {
+    reasons.push(
+      `ALL_TESTS_SKIPPED: 0 tests passed (${counts.skipped}/${counts.total} skipped — all-skipped Exit-0 Guard violation).`,
+    );
+  }
+
+  const normalizedReqTiers = Array.from(
+    new Set(
+      (Array.isArray(requireTiers) ? requireTiers : [])
+        .map((t) => String(t || '').trim().toLowerCase())
+        .filter(Boolean)
+        .map((t) => (t.startsWith('@') ? t : `@${t}`)),
+    ),
+  );
+
+  const tierFailures = [];
+  if (!allowPartialTiers && tiers['@smoke'] && tiers['@smoke'].total > 0 && tiers['@smoke'].passed === 0) {
+    const msg = `REQUIRED_TIER_ZERO_PASSED: smoke (0/${tiers['@smoke'].total} passed)`;
+    reasons.push(msg);
+    tierFailures.push(msg);
+  }
+  for (const reqTier of normalizedReqTiers) {
+    if (reqTier === '@smoke' && !allowPartialTiers && tiers['@smoke'] && tiers['@smoke'].total > 0 && tiers['@smoke'].passed === 0) {
+      continue;
+    }
+    const tc = tiers[reqTier];
+    const total = tc ? tc.total : 0;
+    const passed = tc ? tc.passed : 0;
+    if (total === 0 || passed === 0) {
+      const msg = `REQUIRED_TIER_ZERO_PASSED: ${reqTier.replace(/^@/, '')} (${passed}/${total} passed)`;
+      reasons.push(msg);
+      tierFailures.push(msg);
+    }
+  }
+
+  if (openBlockers > 0) {
+    reasons.push(`OPEN_BLOCKER_DEFECTS: ${openBlockers} open S1/S2 Confirmed Defect(s).`);
+  }
+
+  if (evidenceSummary && evidenceSummary.missing > 0 && isUatMode) {
+    reasons.push(`MISSING_EVIDENCE: ${evidenceSummary.missing}/${evidenceSummary.expected} evidence file(s) missing.`);
+  }
+
+  let canonicalStatus;
+  let statusReason;
+  let exitCode;
+  if (reasons.length > 0) {
+    canonicalStatus = 'Fail';
+    statusReason = reasons[0];
+    exitCode = 1;
+  } else if (counts.flaky > 0 || softFindingItems.length > 0) {
     const parts = [];
-    if (summary.counts.flaky > 0) parts.push(`${summary.counts.flaky} flaky test(s)`);
-    if (summary.softFindingItems.length > 0) parts.push(`${summary.softFindingItems.length} soft-assert finding(s)`);
-    return ['Pass with Findings', `${parts.join(' and ')} detected (core/00 §4 & §6 C6).`];
+    if (counts.flaky > 0) parts.push(`${counts.flaky} flaky test(s)`);
+    if (softFindingItems.length > 0) parts.push(`${softFindingItems.length} soft-assert finding(s)`);
+    canonicalStatus = 'Pass with Findings';
+    statusReason = `${parts.join(' and ')} detected (core/00 §4 & §6 C6).`;
+    exitCode = failOnFlaky ? 1 : 0;
+  } else {
+    canonicalStatus = 'Clean Pass';
+    statusReason = '0 hard failures, 0 global errors, 0 flaky/soft findings, 0 quarantine violations.';
+    exitCode = 0;
   }
-  return ['Clean Pass', '0 hard failures, 0 global errors, 0 flaky/soft findings, 0 quarantine violations.'];
+
+  const blockingFails = ((tiers['@smoke'] && tiers['@smoke'].failed) || 0) + ((tiers['@critical'] && tiers['@critical'].failed) || 0);
+  const allSkipped = counts.total > 0 && counts.passed === 0 && counts.flaky === 0;
+  const hasExecIntegrityFail =
+    globalErrors.length > 0 ||
+    counts.total === 0 ||
+    (counts.invalid || 0) > 0 ||
+    (counts.incomplete || 0) > 0 ||
+    (counts.pending || 0) > 0;
+
+  const criteria = [
+    {
+      id: 'blocking-tiers',
+      label: 'Blocking & required tiers (@smoke / @critical)',
+      target: '0 hard fails & required tiers passed',
+      observed: `${blockingFails} blocking fail(s)${tierFailures.length > 0 ? `; ${tierFailures.join('; ')}` : ''}`,
+      status: blockingFails > 0 || tierFailures.length > 0 || allSkipped ? 'Fail' : 'Pass',
+      detail: tierFailures.join('; ') || (allSkipped ? 'All tests skipped' : 'All required tiers passed'),
+    },
+    {
+      id: 'execution-integrity',
+      label: 'Execution integrity (global errors, 0-test & step/result guard)',
+      target: '0 errors, > 0 valid tests',
+      observed: `${globalErrors.length} errors, ${counts.total} tests (${counts.invalid || 0} invalid, ${counts.incomplete || 0} incomplete)`,
+      status: hasExecIntegrityFail ? 'Fail' : 'Pass',
+      detail: hasExecIntegrityFail ? 'Execution integrity violation' : 'Valid execution results',
+    },
+    {
+      id: 'hard-failures',
+      label: 'Hard test failures',
+      target: '0 failed',
+      observed: `${counts.failed} failed / ${counts.passed} passed / ${counts.skipped} skipped`,
+      status: counts.failed > 0 || counts.total === 0 || allSkipped ? 'Fail' : 'Pass',
+      detail: counts.failed > 0 ? `${counts.failed} hard failure(s)` : allSkipped ? '0 passed (all skipped)' : '0 hard failures',
+    },
+    {
+      id: 'soft-flaky',
+      label: 'Soft-assert & flaky findings',
+      target: '0 unreviewed',
+      observed: `${counts.flaky} flaky, ${softFindingItems.length} soft`,
+      status: counts.flaky === 0 && softFindingItems.length === 0 ? 'Pass' : 'Warn',
+      badgeText: counts.flaky === 0 && softFindingItems.length === 0 ? 'Pass' : 'Findings',
+      detail: `${counts.flaky} flaky, ${softFindingItems.length} soft`,
+    },
+    {
+      id: 'open-blockers',
+      label: 'Open S1 / S2 Confirmed Defects',
+      target: '0 blockers',
+      observed: `${openBlockers}`,
+      status: openBlockers === 0 ? 'Pass' : 'Fail',
+      detail: `${openBlockers} open S1/S2 Confirmed Defect(s)`,
+    },
+    {
+      id: 'quarantine',
+      label: 'Quarantined tests (@quarantine)',
+      target: '0 violations',
+      observed: `${quarantineViolations.length} violation(s), ${quarantinedItems.length} active`,
+      status: quarantineViolations.length > 0 ? 'Fail' : quarantinedItems.length === 0 ? 'Pass' : 'Warn',
+      badgeText: quarantineViolations.length > 0 ? 'Fail' : quarantinedItems.length === 0 ? 'Pass' : 'Governed',
+      detail: `${quarantineViolations.length} violation(s)`,
+    },
+  ];
+
+  if (evidenceSummary && evidenceSummary.expected > 0) {
+    criteria.push({
+      id: 'evidence',
+      label: 'Visual evidence materialization',
+      target: `${evidenceSummary.expected} materialized, 0 missing`,
+      observed: `${evidenceSummary.materialized} materialized, ${evidenceSummary.missing} missing`,
+      status: evidenceSummary.missing === 0 ? 'Pass' : isUatMode ? 'Fail' : 'Warn',
+      detail: evidenceSummary.missing > 0 ? `Missing: ${evidenceSummary.missingPaths.join(', ')}` : 'All evidence materialized',
+    });
+  }
+
+  const rawRec = meta ? (meta.releaseRecommendation ?? meta.recommendation ?? '') : '';
+  const approvesRelease = typeof rawRec === 'string' && /ready\s+to\s+ship|approve|go\b/i.test(rawRec);
+  const hasConflict = Boolean(
+    approvesRelease && (canonicalStatus === 'Fail' || canonicalStatus === 'Blocked' || openBlockers > 0),
+  );
+  const recommendationConflict = {
+    hasConflict,
+    recommendation: String(rawRec || ''),
+    message: hasConflict
+      ? `Meta recommendation "${rawRec}" conflicts with gate status "${canonicalStatus}" (openBlockers: ${openBlockers}).`
+      : '',
+  };
+
+  return {
+    canonicalStatus,
+    statusReason,
+    exitCode,
+    reasons,
+    criteria,
+    openBlockers,
+    recommendationConflict,
+  };
+}
+
+function applyReleaseGate(summary, options = {}) {
+  const evaluation = evaluateReleaseGate(summary, options);
+  summary.evaluation = evaluation;
+  summary.canonicalStatus = evaluation.canonicalStatus;
+  summary.statusReason = evaluation.statusReason;
+  return evaluation;
 }
 
 export function analyzeReport(
@@ -332,14 +560,15 @@ export function analyzeReport(
   for (const s of rootSuites) collectTests(s, [], allTests);
 
   const globalErrors = Array.isArray(data.errors) ? data.errors.map(formatError) : [];
-  const counts = { total: allTests.length, passed: 0, failed: 0, flaky: 0, skipped: 0 };
+  const counts = { total: allTests.length, passed: 0, failed: 0, flaky: 0, skipped: 0, invalid: 0, pending: 0, incomplete: 0 };
   const tierOrder = ['@smoke', '@critical', '@regression', 'untagged'];
   const tiers = Object.fromEntries(
-    tierOrder.map((k) => [k, { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0 }]),
+    tierOrder.map((k) => [k, { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0, invalid: 0, incomplete: 0 }]),
   );
 
   const scenarios = [];
   const failedItems = [];
+  const invalidItems = [];
   const flakyItems = [];
   const softFindingItems = [];
   const quarantinedItems = [];
@@ -349,12 +578,12 @@ export function analyzeReport(
 
   for (const t of allTests) {
     const kind = classifyTest(t);
-    counts[kind]++;
+    counts[kind] = (counts[kind] || 0) + 1;
     tiers[t.tier].total++;
-    tiers[t.tier][kind]++;
+    tiers[t.tier][kind] = (tiers[t.tier][kind] || 0) + 1;
 
     const lastResult = t.results[t.results.length - 1];
-    const images = extractImageAttachments(lastResult);
+    const images = extractImageAttachments(lastResult, path.dirname(path.resolve(reportPath)));
     totalImages += images.length;
 
     scenarios.push({
@@ -390,10 +619,24 @@ export function analyzeReport(
     }
 
     if (t.expectedStatus === 'failed' && kind === 'passed') {
-      expectedFailItems.push({ title: t.title, fileLoc: t.fileLoc });
+      const issueMatch = /\bissue:([A-Za-z0-9_.-]+)\b/i.exec(
+        [t.title, ...t.tags, ...t.results.flatMap(extractErrorsFromResult)].join(' '),
+      );
+      expectedFailItems.push({
+        title: t.title,
+        fileLoc: t.fileLoc,
+        issue: issueMatch ? issueMatch[1] : null,
+      });
     }
 
-    if (kind === 'failed') {
+    if (kind === 'invalid') {
+      invalidItems.push({
+        title: t.title,
+        fileLoc: t.fileLoc,
+        tier: t.tier,
+        reason: 'Empty results[] or missing valid execution status.',
+      });
+    } else if (kind === 'failed') {
       let errors = extractErrorsFromResult(lastResult);
       if (errors.length === 0) errors = t.results.flatMap(extractErrorsFromResult);
       if (errors.length === 0 && t.expectedStatus === 'failed' && lastResult && lastResult.status === 'passed') {
@@ -413,9 +656,10 @@ export function analyzeReport(
         errors,
       });
     } else if (kind === 'passed') {
+      const isExpectedFail = t.expectedStatus === 'failed';
       const soft = [
         ...(t.softAnns || []),
-        ...t.results.flatMap(extractSoftFindingsFromResult),
+        ...t.results.flatMap((r) => extractSoftFindingsFromResult(r, { includeErrors: !isExpectedFail })),
       ];
       if (soft.length > 0) {
         softFindingItems.push({
@@ -430,7 +674,7 @@ export function analyzeReport(
 
   const summary = {
     sourceFile: path.basename(reportPath),
-    sourceDir: path.dirname(reportPath),
+    sourceDir: path.dirname(path.resolve(reportPath)),
     runStarted: (data.stats && data.stats.startTime) || 'unknown',
     duration: formatDuration(data.stats && data.stats.duration),
     fileModified: fileMtimeIso,
@@ -441,6 +685,8 @@ export function analyzeReport(
     globalErrors,
     scenarios,
     failedItems,
+    invalidItems,
+    incompleteItems: [],
     flakyItems,
     softFindingItems,
     quarantinedItems,
@@ -448,9 +694,7 @@ export function analyzeReport(
     expectedFailItems,
     totalImages,
   };
-  const [canonicalStatus, statusReason] = computeCanonicalStatus(summary);
-  summary.canonicalStatus = canonicalStatus;
-  summary.statusReason = statusReason;
+  applyReleaseGate(summary);
   return summary;
 }
 
@@ -461,14 +705,15 @@ export function analyzeCucumberReport(
   nowIsoDate = new Date().toISOString().slice(0, 10),
 ) {
   const list = Array.isArray(features) ? features : [];
-  const counts = { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0 };
+  const counts = { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0, invalid: 0, pending: 0, incomplete: 0 };
   const tierOrder = ['@smoke', '@critical', '@regression', 'untagged'];
   const tiers = Object.fromEntries(
-    tierOrder.map((k) => [k, { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0 }]),
+    tierOrder.map((k) => [k, { total: 0, passed: 0, failed: 0, flaky: 0, skipped: 0, invalid: 0, incomplete: 0 }]),
   );
 
   const scenarios = [];
   const failedItems = [];
+  const incompleteItems = [];
   const softFindingItems = [];
   const quarantinedItems = [];
   const quarantineViolations = [];
@@ -478,18 +723,23 @@ export function analyzeCucumberReport(
   for (const feature of list) {
     const fTags = (feature.tags || []).map((t) => String(t.name || '').toLowerCase());
     const elements = Array.isArray(feature.elements) ? feature.elements : [];
+    const featureSourceDir = feature._sourceDir || path.dirname(path.resolve(reportPath));
     let pendingBgErrors = [];
+    let pendingBgIncomplete = [];
 
     for (const el of elements) {
       const steps = Array.isArray(el.steps) ? el.steps : [];
       if (el.type === 'background') {
         pendingBgErrors = [];
+        pendingBgIncomplete = [];
         for (const st of steps) {
-          const status = st.result?.status;
+          const status = normalizeCucumberStatus(st.result?.status);
           if (status === 'failed' || status === 'undefined' || status === 'ambiguous') {
             pendingBgErrors.push(
               stripAnsi(st.result?.error_message || `Background step ${status}: ${st.name || ''}`).trim(),
             );
+          } else if (status === 'pending' || status === 'unknown') {
+            pendingBgIncomplete.push(`Background step ${status}: ${st.name || ''}`);
           }
         }
         continue;
@@ -506,25 +756,62 @@ export function analyzeCucumberReport(
 
       let scenarioNs = 0;
       const errors = [...pendingBgErrors];
+      const incompleteReasons = [...pendingBgIncomplete];
       const soft = [];
       const images = [];
-      let allSkipped = steps.length > 0;
+      let hasPending = pendingBgIncomplete.some((r) => r.includes('pending'));
+      let allStepsSkipped = steps.length > 0;
+      let allStepsPassed = steps.length > 0;
+      let allHooksPassed = true;
+
+      const hooks = [
+        ...(Array.isArray(el.before) ? el.before : []),
+        ...(Array.isArray(el.after) ? el.after : []),
+      ];
+      for (const hk of hooks) {
+        const hkRes = hk && hk.result ? hk.result : {};
+        if (typeof hkRes.duration === 'number') scenarioNs += hkRes.duration;
+        const hkStatus = normalizeCucumberStatus(hkRes.status);
+        if (hkStatus !== 'passed') allHooksPassed = false;
+        if (hkStatus === 'failed' || hkStatus === 'undefined' || hkStatus === 'ambiguous') {
+          errors.push(stripAnsi(hkRes.error_message || `Hook ${hkStatus}`).trim());
+        } else if (hkStatus === 'pending' || hkStatus === 'unknown') {
+          if (hkStatus === 'pending') hasPending = true;
+          incompleteReasons.push(`Hook status: ${hkStatus}`);
+        }
+      }
+
+      if (steps.length === 0) {
+        incompleteReasons.push('Scenario has 0 steps.');
+      }
 
       for (const st of steps) {
         const res = st.result || {};
         if (typeof res.duration === 'number') scenarioNs += res.duration;
-        const stStatus = res.status || 'unknown';
-        if (stStatus !== 'skipped' && stStatus !== 'pending') allSkipped = false;
+        const stStatus = normalizeCucumberStatus(res.status);
+        if (stStatus !== 'skipped') allStepsSkipped = false;
+        if (stStatus !== 'passed') allStepsPassed = false;
+
         if (stStatus === 'failed' || stStatus === 'undefined' || stStatus === 'ambiguous') {
           errors.push(
             stripAnsi(res.error_message || `Step ${stStatus}: ${st.keyword || ''}${st.name || ''}`).trim(),
           );
+        } else if (stStatus === 'pending' || stStatus === 'unknown') {
+          if (stStatus === 'pending') hasPending = true;
+          incompleteReasons.push(`Step ${stStatus}: ${st.keyword || ''}${st.name || ''}`.trim());
         }
+
         const embeddings = Array.isArray(st.embeddings) ? st.embeddings : [];
         for (const emb of embeddings) {
           const mime = String(emb.mime_type || '').toLowerCase();
           if (mime.startsWith('image/')) {
-            images.push({ name: st.name || 'evidence', contentType: mime, path: null, body: emb.data || null });
+            images.push({
+              name: st.name || 'evidence',
+              contentType: mime,
+              path: null,
+              body: emb.data || null,
+              sourceDir: featureSourceDir,
+            });
           } else if (mime.includes('text') || mime.includes('json')) {
             try {
               const decoded = Buffer.from(emb.data || '', 'base64').toString('utf8').trim();
@@ -541,9 +828,20 @@ export function analyzeCucumberReport(
       totalDurationNs += scenarioNs;
       totalImages += images.length;
 
-      const kind = errors.length > 0 ? 'failed' : allSkipped ? 'skipped' : 'passed';
-      counts[kind]++;
-      tiers[tier][kind]++;
+      let kind;
+      if (errors.length > 0) {
+        kind = 'failed';
+      } else if (incompleteReasons.length > 0 || !allHooksPassed || (!allStepsPassed && !allStepsSkipped)) {
+        kind = 'incomplete';
+        if (hasPending) counts.pending++;
+      } else if (allStepsSkipped) {
+        kind = 'skipped';
+      } else {
+        kind = 'passed';
+      }
+
+      counts[kind] = (counts[kind] || 0) + 1;
+      tiers[tier][kind] = (tiers[tier][kind] || 0) + 1;
 
       scenarios.push({
         title,
@@ -574,6 +872,8 @@ export function analyzeCucumberReport(
 
       if (kind === 'failed') {
         failedItems.push({ title, fileLoc, projectName: 'cucumber', tier, attempts: 1, errors });
+      } else if (kind === 'incomplete') {
+        incompleteItems.push({ title, fileLoc, projectName: 'cucumber', tier, reasons: incompleteReasons });
       } else if (kind === 'passed' && soft.length > 0) {
         softFindingItems.push({ title, fileLoc, tier, findings: soft });
       }
@@ -582,7 +882,7 @@ export function analyzeCucumberReport(
 
   const summary = {
     sourceFile: path.basename(reportPath),
-    sourceDir: path.dirname(reportPath),
+    sourceDir: path.dirname(path.resolve(reportPath)),
     runStarted: fileMtimeIso,
     duration: formatDuration(totalDurationNs / 1e6),
     fileModified: fileMtimeIso,
@@ -593,6 +893,8 @@ export function analyzeCucumberReport(
     globalErrors: [],
     scenarios,
     failedItems,
+    invalidItems: [],
+    incompleteItems,
     flakyItems: [],
     softFindingItems,
     quarantinedItems,
@@ -600,9 +902,7 @@ export function analyzeCucumberReport(
     expectedFailItems: [],
     totalImages,
   };
-  const [canonicalStatus, statusReason] = computeCanonicalStatus(summary);
-  summary.canonicalStatus = canonicalStatus;
-  summary.statusReason = statusReason;
+  applyReleaseGate(summary);
   return summary;
 }
 
@@ -630,13 +930,19 @@ export function buildMarkdownReport(summary, customTitle) {
     ? `Profile: headless=${p.headless} | viewport=${p.viewport} | tz=${p.timezone} | locale=${p.locale}`
     : null;
 
+  const extraCounts = [];
+  if (summary.counts.pending > 0) extraCounts.push(`Pending: ${summary.counts.pending}`);
+  if (summary.counts.incomplete > 0) extraCounts.push(`Incomplete: ${summary.counts.incomplete}`);
+  if (summary.counts.invalid > 0) extraCounts.push(`Invalid: ${summary.counts.invalid}`);
+  const extraCountsStr = extraCounts.length > 0 ? ` | ${extraCounts.join(' | ')}` : '';
+
   const lines = [
     ...(profileLine ? [profileLine, ''] : []),
     `# ${customTitle || 'Test JSON Triage Summary'}`,
     '',
     `- **Status:** \`${summary.canonicalStatus}\` — ${summary.statusReason}`,
     `- **Source:** \`${summary.sourceFile}\` | **Run Started:** \`${summary.runStarted}\` | **File Modified:** \`${summary.fileModified}\` | **Duration:** \`${summary.duration}\``,
-    `- **Counts:** Total: ${summary.counts.total} | Passed: ${summary.counts.passed} | Failed: ${summary.counts.failed} | Flaky: ${summary.counts.flaky} | Soft-Findings: ${summary.softFindingItems.length} | Skipped: ${summary.counts.skipped} | Global Errors: ${summary.globalErrors.length}`,
+    `- **Counts:** Total: ${summary.counts.total} | Passed: ${summary.counts.passed} | Failed: ${summary.counts.failed} | Flaky: ${summary.counts.flaky} | Soft-Findings: ${summary.softFindingItems.length} | Skipped: ${summary.counts.skipped}${extraCountsStr} | Global Errors: ${summary.globalErrors.length}`,
     '',
   ];
 
@@ -670,14 +976,49 @@ export function buildMarkdownReport(summary, customTitle) {
     return lines.join('\n');
   }
 
+  if (summary.evaluation && summary.evaluation.reasons.length > 1) {
+    lines.push('## Gate Evaluation Reasons', '');
+    for (const r of summary.evaluation.reasons) {
+      lines.push(`- ${r}`);
+    }
+    lines.push('');
+  }
+
+  if (summary.evidenceSummary && summary.evidenceSummary.missing > 0) {
+    lines.push(
+      `## Missing Evidence (${summary.evidenceSummary.missing}/${summary.evidenceSummary.expected})`,
+      '',
+      ...summary.evidenceSummary.missingPaths.map((mp) => `- \`${mp}\``),
+      '',
+    );
+  }
+
   if (
     summary.failedItems.length === 0 &&
     summary.flakyItems.length === 0 &&
     summary.softFindingItems.length === 0 &&
     summary.globalErrors.length === 0 &&
-    summary.quarantineViolations.length === 0
+    summary.quarantineViolations.length === 0 &&
+    (!summary.invalidItems || summary.invalidItems.length === 0) &&
+    (!summary.incompleteItems || summary.incompleteItems.length === 0)
   ) {
     lines.push('0 failed, 0 flaky, 0 soft-assert findings, and 0 global errors.');
+  }
+
+  if (summary.invalidItems && summary.invalidItems.length > 0) {
+    lines.push(`## Invalid / Empty Test Results (${summary.invalidItems.length})`, '');
+    summary.invalidItems.forEach((item, idx) => {
+      lines.push(`- ${idx + 1}. **${item.title}** (\`${item.fileLoc}\`) — ${item.reason}`);
+    });
+    lines.push('');
+  }
+
+  if (summary.incompleteItems && summary.incompleteItems.length > 0) {
+    lines.push(`## Incomplete / Pending Cucumber Scenarios (${summary.incompleteItems.length})`, '');
+    summary.incompleteItems.forEach((item, idx) => {
+      lines.push(`- ${idx + 1}. **${item.title}** (\`${item.fileLoc}\`) — ${item.reasons.join('; ')}`);
+    });
+    lines.push('');
   }
 
   if (summary.failedItems.length > 0) {
@@ -877,10 +1218,10 @@ function archiveRunReport({ summary, md, args, meta, env = process.env }) {
   if (args.html) {
     const runHtmlPath = path.join(runFolder, 'uat-report.html');
     const runEvidenceDir = path.join(runFolder, 'evidence');
-    const extracted = materializeEvidence(summary, runHtmlPath, runEvidenceDir);
+    const evStats = materializeEvidence(summary, runHtmlPath, runEvidenceDir);
     fs.writeFileSync(runHtmlPath, buildHtmlReport(summary, args.title, meta), 'utf8');
     hasHtml = true;
-    hasEvidence = extracted > 0;
+    hasEvidence = evStats.materialized > 0;
     if ((labelSlug === 'uat' || env.EVIDENCE_MODE === 'uat-final') && !args.meta) {
       console.error(
         '[warn] UAT HTML archived without --meta; pass --meta uat-report-meta.json for full ISTQB/UAT sign-off metadata.',
@@ -913,6 +1254,62 @@ function archiveRunReport({ summary, md, args, meta, env = process.env }) {
   return { runsDir, runFolder, folder };
 }
 
+function isValidPlaywrightReport(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  return (
+    Array.isArray(data.suites) ||
+    Array.isArray(data.errors) ||
+    Boolean(data.config && typeof data.config === 'object')
+  );
+}
+
+function isValidCucumberReport(data) {
+  if (!Array.isArray(data)) return false;
+  return data.every(
+    (f) =>
+      f &&
+      typeof f === 'object' &&
+      !Array.isArray(f) &&
+      (Array.isArray(f.elements) || typeof f.name === 'string' || typeof f.uri === 'string'),
+  );
+}
+
+function stampPlaywrightAttachmentOrigin(data, fileDir) {
+  const walkSuite = (suite) => {
+    if (!suite || typeof suite !== 'object') return;
+    if (Array.isArray(suite.specs)) {
+      for (const spec of suite.specs) {
+        if (!Array.isArray(spec.tests)) continue;
+        for (const t of spec.tests) {
+          if (!Array.isArray(t.results)) continue;
+          for (const r of t.results) {
+            if (!Array.isArray(r.attachments)) continue;
+            for (const a of r.attachments) {
+              if (a && typeof a === 'object' && !a.sourceDir) {
+                a.sourceDir = fileDir;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (Array.isArray(suite.suites)) {
+      for (const child of suite.suites) walkSuite(child);
+    }
+  };
+  if (Array.isArray(data.suites)) {
+    for (const s of data.suites) walkSuite(s);
+  }
+}
+
+function stampCucumberFeatureOrigin(features, fileDir) {
+  for (const f of features) {
+    if (f && typeof f === 'object' && !f._sourceDir) {
+      f._sourceDir = fileDir;
+    }
+  }
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -937,7 +1334,14 @@ function main() {
   }
 
   const resolvedFiles = args.files.map((f) => path.resolve(f));
+  const seenFiles = new Set();
   for (const rf of resolvedFiles) {
+    const key = process.platform === 'win32' ? rf.toLowerCase() : rf;
+    if (seenFiles.has(key)) {
+      console.error(`[ERROR] DUPLICATE_INPUT_FILE: ${rf}`);
+      process.exit(1);
+    }
+    seenFiles.add(key);
     if (!fs.existsSync(rf)) {
       console.error(`[ERROR] JSON report not found: ${rf}`);
       process.exit(1);
@@ -957,9 +1361,26 @@ function main() {
   const nowIsoDate = (args.now || new Date().toISOString()).slice(0, 10);
   const stats = resolvedFiles.map((rf) => fs.statSync(rf));
   const latestMtimeIso = new Date(Math.max(...stats.map((s) => s.mtimeMs))).toISOString();
-  const parsedList = resolvedFiles.map((rf) =>
-    JSON.parse(fs.readFileSync(rf, 'utf8').replace(/^\uFEFF/, '')),
-  );
+  const parsedList = resolvedFiles.map((rf) => {
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(rf, 'utf8').replace(/^\uFEFF/, ''));
+    } catch (err) {
+      console.error(`[ERROR] INVALID_REPORT_FORMAT: ${rf} (${err.message})`);
+      process.exit(1);
+    }
+    const isPw = isValidPlaywrightReport(parsed);
+    const isCuke = isValidCucumberReport(parsed);
+    if (!isPw && !isCuke) {
+      console.error(`[ERROR] INVALID_REPORT_FORMAT: ${rf}`);
+      process.exit(1);
+    }
+    const fileDir = path.dirname(rf);
+    if (isPw) stampPlaywrightAttachmentOrigin(parsed, fileDir);
+    if (isCuke) stampCucumberFeatureOrigin(parsed, fileDir);
+    return parsed;
+  });
+
   const arrayFlags = parsedList.map((d) => Array.isArray(d));
   const hasArray = arrayFlags.some(Boolean);
   const hasObject = arrayFlags.some((f) => !f);
@@ -977,6 +1398,31 @@ function main() {
     summary = analyzeReport(resolvedFiles[0], mergedData, latestMtimeIso, nowIsoDate);
   }
 
+  const gateOptions = {
+    requireTiers: args.requireTiers,
+    allowPartialTiers: args.allowPartialTiers,
+    failOnFlaky: args.failOnFlaky,
+    meta,
+    isUatMode: Boolean(args.html && args.meta),
+  };
+
+  let evaluation = applyReleaseGate(summary, gateOptions);
+
+  if (args.html) {
+    const htmlPath = path.resolve(args.html);
+    fs.mkdirSync(path.dirname(htmlPath), { recursive: true });
+    const evidenceDir = args.evidenceDir
+      ? path.resolve(args.evidenceDir)
+      : path.join(path.dirname(htmlPath), 'evidence');
+    const evStats = materializeEvidence(summary, htmlPath, evidenceDir);
+    summary.evidenceSummary = { ...evStats, isUatMode: Boolean(args.meta) };
+    evaluation = applyReleaseGate(summary, { ...gateOptions, evidenceSummary: summary.evidenceSummary });
+    fs.writeFileSync(htmlPath, buildHtmlReport(summary, args.title, meta), 'utf8');
+    console.log(
+      `Saved printable HTML report (Save-as-PDF ready) to ${htmlPath}${evStats.materialized > 0 ? ` (${evStats.materialized} evidence image(s) in ${evidenceDir})` : ''}`,
+    );
+  }
+
   const md = buildMarkdownReport(summary, args.title || (meta && meta.reportTitle));
 
   if (args.save) {
@@ -985,18 +1431,6 @@ function main() {
     fs.writeFileSync(savePath, md, 'utf8');
     console.log(`Saved triage Markdown to ${savePath}`);
   }
-  if (args.html) {
-    const htmlPath = path.resolve(args.html);
-    fs.mkdirSync(path.dirname(htmlPath), { recursive: true });
-    const evidenceDir = args.evidenceDir
-      ? path.resolve(args.evidenceDir)
-      : path.join(path.dirname(htmlPath), 'evidence');
-    const extracted = materializeEvidence(summary, htmlPath, evidenceDir);
-    fs.writeFileSync(htmlPath, buildHtmlReport(summary, args.title, meta), 'utf8');
-    console.log(
-      `Saved printable HTML report (Save-as-PDF ready) to ${htmlPath}${extracted > 0 ? ` (${extracted} evidence image(s) in ${evidenceDir})` : ''}`,
-    );
-  }
 
   if (resolveArchiveEnabled(args, process.env)) {
     archiveRunReport({ summary, md, args, meta, env: process.env });
@@ -1004,12 +1438,8 @@ function main() {
 
   process.stdout.write(md);
 
-  if (!args.noExitFail) {
-    if (summary.canonicalStatus === 'Fail') {
-      process.exitCode = 1;
-    } else if (args.failOnFlaky && summary.canonicalStatus === 'Pass with Findings') {
-      process.exitCode = 1;
-    }
+  if (!args.noExitFail && evaluation.exitCode === 1) {
+    process.exitCode = 1;
   }
 }
 

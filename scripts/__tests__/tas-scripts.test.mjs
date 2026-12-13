@@ -11,16 +11,22 @@ import {
   analyzeReport,
   analyzeCucumberReport,
   buildMarkdownReport,
+  evaluateReleaseGate,
 } from '../parse-playwright-json.mjs';
 import { scanForbidden, scanTraceability } from '../run-qa-checks.mjs';
 import {
   redactUrl,
   redactText,
+  redactArtifactDeep,
   normalizeApiPath,
   computeMapDelta,
   enforceMapBudget,
   parsePlaywrightLocatorExpr,
   resolvePlaywrightLocator,
+  resolveScopeLocator,
+  resolveAuthContextOptions,
+  buildCompactSnapshot,
+  assertScopedContent,
 } from '../capture-flow.mjs';
 import { KIT_TOKEN_CAPS, readKitBudget } from '../qa-snapshot.mjs';
 
@@ -812,6 +818,476 @@ test('parse-playwright-json: identical --now and parameters append -2 collision 
     assert.equal(fs.existsSync(path.join(runsDir, '20261213-100000_local_init_CLEAN-PASS-2', 'summary.md')), true);
     const indexMd = fs.readFileSync(path.join(runsDir, 'index.md'), 'utf8');
     assert.match(indexMd, /Total Archived Runs:\*\* 2/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('R1 Tier Gate: @smoke skipped + @regression passed fails closed; @smoke passed passes; --require-tier critical enforces', () => {
+  const dir = makeTmpDir('qa-r1-tier-');
+  try {
+    const r1Data = {
+      suites: [
+        makePwSpec('SMK-01 skipped', {
+          tags: ['@smoke', '@ui'],
+          status: 'skipped',
+          expectedStatus: 'skipped',
+          results: [{ status: 'skipped', duration: 0 }],
+        }),
+        makePwSpec('REG-01 passed', {
+          tags: ['@regression', '@ui'],
+          status: 'expected',
+          expectedStatus: 'passed',
+          results: [{ status: 'passed', duration: 50 }],
+        }),
+      ],
+      errors: [],
+    };
+    const f1 = path.join(dir, 'r1.json');
+    fs.writeFileSync(f1, JSON.stringify(r1Data), 'utf8');
+
+    const summary = analyzeReport(f1, r1Data, '2026-12-13T00:00:00Z', '2026-12-13');
+    assert.equal(summary.canonicalStatus, 'Fail');
+    assert.ok(summary.evaluation.reasons.some((r) => /REQUIRED_TIER_ZERO_PASSED/.test(r)));
+
+    const resFail = spawnSync(process.execPath, [PARSER_PATH, '--file', f1, '--now', '2026-12-13'], { encoding: 'utf8' });
+    assert.equal(resFail.status, 1);
+    assert.match(resFail.stdout, /REQUIRED_TIER_ZERO_PASSED/);
+
+    const smokePassData = {
+      suites: [makePwSpec('SMK-01 passed', { tags: ['@smoke', '@ui'] })],
+      errors: [],
+    };
+    const f2 = path.join(dir, 'smoke-pass.json');
+    fs.writeFileSync(f2, JSON.stringify(smokePassData), 'utf8');
+    const resPass = spawnSync(process.execPath, [PARSER_PATH, '--file', f2, '--now', '2026-12-13'], { encoding: 'utf8' });
+    assert.equal(resPass.status, 0);
+    assert.match(resPass.stdout, /Clean Pass/);
+
+    const resReqCrit = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', f2, '--require-tier', 'critical', '--now', '2026-12-13'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(resReqCrit.status, 1);
+    assert.match(resReqCrit.stdout, /REQUIRED_TIER_ZERO_PASSED/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P1-01 Playwright: empty results[] fails closed; expected test.fail() is not softFinding; unexpected pass fails', () => {
+  const dir = makeTmpDir('qa-p101-');
+  try {
+    const emptyResData = {
+      suites: [
+        {
+          title: 'empty.spec.ts',
+          specs: [{ title: 'EMP-01', file: 'tests/ui/empty.spec.ts', line: 1, tags: ['@smoke'], tests: [{ results: [] }] }],
+        },
+      ],
+      errors: [],
+    };
+    const fEmpty = path.join(dir, 'empty-res.json');
+    fs.writeFileSync(fEmpty, JSON.stringify(emptyResData), 'utf8');
+    const sEmpty = analyzeReport(fEmpty, emptyResData, '2026-12-13T00:00:00Z', '2026-12-13');
+    assert.equal(sEmpty.canonicalStatus, 'Fail');
+    assert.equal(spawnSync(process.execPath, [PARSER_PATH, '--file', fEmpty, '--now', '2026-12-13'], { encoding: 'utf8' }).status, 1);
+
+    const expectedFailData = {
+      suites: [
+        makePwSpec('TF-01 known bug issue:BUG-42', {
+          tags: ['@smoke'],
+          status: 'expected',
+          expectedStatus: 'failed',
+          results: [{ status: 'failed', duration: 40, error: { message: 'Expected button disabled' } }],
+        }),
+      ],
+      errors: [],
+    };
+    const fTf = path.join(dir, 'test-fail.json');
+    fs.writeFileSync(fTf, JSON.stringify(expectedFailData), 'utf8');
+    const sTf = analyzeReport(fTf, expectedFailData, '2026-12-13T00:00:00Z', '2026-12-13');
+    assert.equal(sTf.softFindingItems.length, 0);
+    assert.equal(sTf.expectedFailItems.length, 1);
+    assert.equal(
+      spawnSync(process.execPath, [PARSER_PATH, '--file', fTf, '--fail-on-flaky', '--now', '2026-12-13'], { encoding: 'utf8' }).status,
+      0,
+    );
+
+    const unexpPassData = {
+      suites: [
+        makePwSpec('TF-02 unexpected pass', {
+          tags: ['@smoke'],
+          status: 'unexpected',
+          expectedStatus: 'failed',
+          results: [{ status: 'passed', duration: 40 }],
+        }),
+      ],
+      errors: [],
+    };
+    const fUnexp = path.join(dir, 'test-fail-unexp.json');
+    fs.writeFileSync(fUnexp, JSON.stringify(unexpPassData), 'utf8');
+    assert.equal(spawnSync(process.execPath, [PARSER_PATH, '--file', fUnexp, '--now', '2026-12-13'], { encoding: 'utf8' }).status, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('R2 Cucumber: [passed, pending, skipped] and empty/missing-status steps fail closed; [passed] passes', () => {
+  const dir = makeTmpDir('qa-r2-cuke-');
+  try {
+    const pendingData = [
+      {
+        name: 'Checkout',
+        uri: 'features/checkout.feature',
+        elements: [
+          {
+            type: 'scenario',
+            name: 'CHK-01 partial',
+            line: 5,
+            tags: [{ name: '@smoke' }],
+            steps: [
+              { result: { status: 'passed', duration: 1000000 } },
+              { result: { status: 'pending', duration: 0 } },
+              { result: { status: 'skipped', duration: 0 } },
+            ],
+          },
+        ],
+      },
+    ];
+    const fPending = path.join(dir, 'cuke-pending.json');
+    fs.writeFileSync(fPending, JSON.stringify(pendingData), 'utf8');
+    const sPending = analyzeCucumberReport(fPending, pendingData, '2026-12-13T00:00:00Z', '2026-12-13');
+    assert.equal(sPending.canonicalStatus, 'Fail');
+    assert.ok(sPending.counts.pending > 0);
+    assert.equal(spawnSync(process.execPath, [PARSER_PATH, '--file', fPending, '--now', '2026-12-13'], { encoding: 'utf8' }).status, 1);
+
+    const emptyStepsData = [
+      {
+        name: 'Checkout',
+        uri: 'features/checkout.feature',
+        elements: [
+          { type: 'scenario', name: 'CHK-02 empty', line: 10, steps: [] },
+          { type: 'scenario', name: 'CHK-03 nostatus', line: 15, steps: [{ name: 'no result' }] },
+        ],
+      },
+    ];
+    const sEmpty = analyzeCucumberReport('cuke-empty.json', emptyStepsData, '2026-12-13T00:00:00Z', '2026-12-13');
+    assert.equal(sEmpty.canonicalStatus, 'Fail');
+
+    const passData = [
+      {
+        name: 'Checkout',
+        uri: 'features/checkout.feature',
+        elements: [
+          {
+            type: 'scenario',
+            name: 'CHK-04 ok',
+            line: 20,
+            tags: [{ name: '@smoke' }],
+            steps: [{ result: { status: 'passed', duration: 1000000 } }],
+          },
+        ],
+      },
+    ];
+    const fPass = path.join(dir, 'cuke-pass.json');
+    fs.writeFileSync(fPass, JSON.stringify(passData), 'utf8');
+    const sPass = analyzeCucumberReport(fPass, passData, '2026-12-13T00:00:00Z', '2026-12-13');
+    assert.equal(sPass.canonicalStatus, 'Clean Pass');
+    assert.equal(spawnSync(process.execPath, [PARSER_PATH, '--file', fPass, '--now', '2026-12-13'], { encoding: 'utf8' }).status, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('R4 UAT HTML Parity & Defect Status: all-skipped + Ready to Ship shows Fail + CONFLICT; Closed S2 is 0 blockers', () => {
+  const dir = makeTmpDir('qa-r4-html-');
+  try {
+    const skippedData = {
+      suites: [
+        makePwSpec('CHK-01 skipped', {
+          tags: ['@smoke'],
+          status: 'skipped',
+          expectedStatus: 'skipped',
+          results: [{ status: 'skipped', duration: 0 }],
+        }),
+      ],
+      errors: [],
+    };
+    const metaFile = path.join(dir, 'meta.json');
+    const jsonFile = path.join(dir, 'results.json');
+    const htmlFile = path.join(dir, 'uat.html');
+    fs.writeFileSync(jsonFile, JSON.stringify(skippedData), 'utf8');
+    fs.writeFileSync(
+      metaFile,
+      JSON.stringify({
+        reportTitle: 'UAT',
+        releaseRecommendation: 'Ready to Ship',
+        defects: [
+          { id: 'DEF-1', classification: 'Confirmed Defect', severity: 'S2', status: 'Closed' },
+        ],
+      }),
+      'utf8',
+    );
+
+    const res = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', jsonFile, '--html', htmlFile, '--meta', metaFile, '--now', '2026-12-13'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(res.status, 1);
+    const html = fs.readFileSync(htmlFile, 'utf8');
+    assert.match(html, /class="pill-fail">Fail<\/span>/);
+    assert.match(html, /CONFLICT/);
+    assert.match(html, /Human Review Required/);
+
+    const passSummary = analyzeReport(jsonFile, { suites: [makePwSpec('CHK-01')], errors: [] }, '2026-12-13T00:00:00Z', '2026-12-13');
+    const evalClosed = evaluateReleaseGate(passSummary, {
+      meta: { defects: [{ id: 'D1', classification: 'Confirmed Defect', severity: 'S2', status: 'Closed' }] },
+    });
+    assert.equal(evalClosed.openBlockers, 0);
+    assert.equal(evalClosed.canonicalStatus, 'Clean Pass');
+
+    const evalOpen = evaluateReleaseGate(passSummary, {
+      meta: { defects: [{ id: 'D2', classification: 'Confirmed Defect', severity: 'S2', status: 'Open' }] },
+    });
+    assert.equal(evalOpen.openBlockers, 1);
+    assert.equal(evalOpen.canonicalStatus, 'Fail');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('R5 Multi-file Merge & Evidence Origin: relative proof.png resolves regardless of order, no overwrite, rejects dupes & foreign JSON', () => {
+  const dir = makeTmpDir('qa-r5-merge-');
+  try {
+    const pngBytes = Buffer.from('89504e470d0a1a0a', 'hex');
+    const oneDir = path.join(dir, 'one');
+    const twoDir = path.join(dir, 'two');
+    fs.mkdirSync(oneDir, { recursive: true });
+    fs.mkdirSync(twoDir, { recursive: true });
+    fs.writeFileSync(path.join(oneDir, 'proof.png'), pngBytes);
+    fs.writeFileSync(path.join(twoDir, 'proof.png'), pngBytes);
+
+    const rOne = {
+      suites: [
+        makePwSpec('ONE-01', {
+          tags: ['@smoke'],
+          results: [{ status: 'passed', duration: 50, attachments: [{ name: 'proof', contentType: 'image/png', path: 'proof.png' }] }],
+        }),
+      ],
+      errors: [],
+    };
+    const rTwo = {
+      suites: [
+        makePwSpec('TWO-01', {
+          tags: ['@critical'],
+          results: [{ status: 'passed', duration: 50, attachments: [{ name: 'proof', contentType: 'image/png', path: 'proof.png' }] }],
+        }),
+      ],
+      errors: [],
+    };
+    const fOne = path.join(oneDir, 'report.json');
+    const fTwo = path.join(twoDir, 'report.json');
+    fs.writeFileSync(fOne, JSON.stringify(rOne), 'utf8');
+    fs.writeFileSync(fTwo, JSON.stringify(rTwo), 'utf8');
+
+    const htmlA = path.join(dir, 'out-a', 'uat.html');
+    const evA = path.join(dir, 'out-a', 'evidence');
+    const resA = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', fOne, '--file', fTwo, '--html', htmlA, '--now', '2026-12-13'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(resA.status, 0);
+    assert.equal(fs.readdirSync(evA).length, 2);
+
+    const htmlB = path.join(dir, 'out-b', 'uat.html');
+    const evB = path.join(dir, 'out-b', 'evidence');
+    const resB = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', fTwo, '--file', fOne, '--html', htmlB, '--now', '2026-12-13'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(resB.status, 0);
+    assert.equal(fs.readdirSync(evB).length, 2);
+
+    const resDup = spawnSync(process.execPath, [PARSER_PATH, '--file', fOne, '--file', fOne], { encoding: 'utf8' });
+    assert.equal(resDup.status, 1);
+    assert.match(resDup.stderr, /DUPLICATE_INPUT_FILE/);
+
+    const fForeign = path.join(dir, 'foreign.json');
+    fs.writeFileSync(fForeign, JSON.stringify({ other: 123 }), 'utf8');
+    const resForeign = spawnSync(process.execPath, [PARSER_PATH, '--file', fForeign], { encoding: 'utf8' });
+    assert.equal(resForeign.status, 1);
+    assert.match(resForeign.stderr, /INVALID_REPORT_FORMAT/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+const CAPTURE_FLOW_PATH = path.resolve(__dirname, '../capture-flow.mjs');
+
+test('P1-02 Scope & Assertion Isolation: missing scope throws SCOPE_NOT_FOUND, excludes page title/outside text, supports getByRole', async () => {
+  const mockMissingPage = {
+    locator: () => {
+      const l = {
+        first: () => l,
+        waitFor: async () => {
+          throw new Error('Timeout');
+        },
+        count: async () => 0,
+      };
+      return l;
+    },
+  };
+  await assert.rejects(
+    () => resolveScopeLocator(mockMissingPage, '#missing-box', 50),
+    /SCOPE_NOT_FOUND/,
+  );
+
+  const boxLocator = {
+    first: () => boxLocator,
+    waitFor: async () => {},
+    count: async () => 1,
+    ariaSnapshot: async () => '- text "INSIDE_BOX"',
+    evaluate: async (fn, arg) => {
+      if (arg !== undefined) return { totalMatched: 1, shown: 1, items: ['button "INSIDE_BOX"'] };
+      return 'INSIDE_BOX';
+    },
+  };
+  const mockScopedPage = {
+    url: () => 'https://example.test/page',
+    title: async () => 'ONLY_TITLE',
+    getByRole: (role) => (role === 'main' ? boxLocator : { first: () => ({ count: async () => 0 }) }),
+    locator: (sel) => (sel === '#box' ? boxLocator : { first: () => ({ count: async () => 0 }) }),
+  };
+
+  const resolvedRole = await resolveScopeLocator(mockScopedPage, "getByRole('main')", 50);
+  assert.equal(resolvedRole, boxLocator);
+
+  const snap = await buildCompactSnapshot(mockScopedPage, '#box', 50);
+  assert.equal(snap.includes('ONLY_TITLE'), false);
+  assert.equal(snap.includes('SAVED_OUTSIDE'), false);
+  assert.match(snap, /INSIDE_BOX/);
+
+  assertScopedContent(snap, ['INSIDE_BOX'], ['ONLY_TITLE', 'SAVED_OUTSIDE'], 'dumpSnapshot');
+  assert.throws(
+    () => assertScopedContent(snap, ['ONLY_TITLE'], [], 'dumpSnapshot'),
+    /expectContains failed/,
+  );
+});
+
+test('P1-03 Auth Mode Isolation: none ignores existing state file; storage-state fails fast if missing and passes when valid', () => {
+  const dir = makeTmpDir('qa-p103-auth-');
+  try {
+    const existingState = path.join(dir, 'state.json');
+    fs.writeFileSync(existingState, JSON.stringify({ cookies: [], origins: [] }), 'utf8');
+
+    const anonOpts = resolveAuthContextOptions({ mode: 'none', storageState: existingState });
+    assert.equal(anonOpts.mode, 'none');
+    assert.equal(anonOpts.storageState, undefined);
+
+    const missingState = path.join(dir, 'missing-state.json');
+    assert.throws(
+      () => resolveAuthContextOptions({ mode: 'storage-state', storageState: missingState }),
+      /AUTH_STORAGE_STATE_MISSING/,
+    );
+
+    const validOpts = resolveAuthContextOptions({ mode: 'storage-state', storageState: existingState });
+    assert.equal(validOpts.mode, 'storage-state');
+    assert.equal(validOpts.storageState, path.resolve(existingState));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P1-04 Deep PII Redaction: redactArtifactDeep redacts demo@example.test across all 5 disk artifacts including loc and nested probe', () => {
+  const pii = 'demo@example.test';
+  const artifacts = {
+    map: {
+      meta: { url: `https://app.test/?email=${pii}`, title: `User ${pii}` },
+      ui: {
+        interactive: [{ role: 'button', name: `Edit ${pii}`, loc: `getByRole('button', { name: 'Edit ${pii}' })` }],
+      },
+    },
+    failureMap: {
+      ui: { feedback: [{ kind: 'alert', loc: `[aria-label="${pii}"]`, text: `Failed for ${pii}` }] },
+    },
+    probe: {
+      selector: `getByText('${pii}')`,
+      dom: { text: pii, parent: { id: pii } },
+    },
+    failureProbe: {
+      selector: `getByLabel('${pii}')`,
+      error: `Click failed for ${pii}`,
+      probe: { selector: `[data-user="${pii}"]`, dom: { text: `Logged in: ${pii}` } },
+    },
+    summary: {
+      status: 'FAILED',
+      failedStep: { selector: `text=${pii}`, error: `Error for ${pii}` },
+    },
+  };
+
+  for (const [key, payload] of Object.entries(artifacts)) {
+    const redacted = redactArtifactDeep(payload, true);
+    const json = JSON.stringify(redacted, null, 2);
+    assert.equal(json.includes(pii), false, `PII leaked in ${key}`);
+    assert.match(json, /\[REDACTED_EMAIL\]/);
+  }
+});
+
+test('R6 UTF-8 Indented Byte Cap: enforceMapBudget keeps JSON.stringify(..., null, 2) <= 16384 bytes for ASCII and Unicode', () => {
+  const longAscii = 'x'.repeat(62);
+  const asciiMap = {
+    meta: { url: 'https://example.test/items', title: 'Items' },
+    ui: {
+      interactive: Array.from({ length: 70 }, (_, i) => ({
+        role: 'button',
+        name: `btn-${i}-${longAscii}`,
+        loc: `getByRole('button', { name: 'btn-${i}-${longAscii}' })`,
+      })),
+    },
+  };
+  const outAscii = enforceMapBudget(asciiMap, 16384);
+  const asciiBytes = Buffer.byteLength(JSON.stringify(outAscii, null, 2), 'utf8');
+  assert.ok(asciiBytes <= 16384, `Expected <= 16384, got ${asciiBytes}`);
+  assert.equal(outAscii.meta.truncated, true);
+
+  const unicodeLabel = '日本語テスト🚀'.repeat(8);
+  const unicodeMap = {
+    meta: { url: 'https://example.test/unicode', title: 'Unicode' },
+    ui: {
+      interactive: Array.from({ length: 65 }, (_, i) => ({
+        role: 'button',
+        name: `${i}-${unicodeLabel}`,
+        loc: `getByRole('button', { name: '${i}-${unicodeLabel}' })`,
+      })),
+    },
+  };
+  const outUnicode = enforceMapBudget(unicodeMap, 16384);
+  const unicodeBytes = Buffer.byteLength(JSON.stringify(outUnicode, null, 2), 'utf8');
+  assert.ok(unicodeBytes <= 16384, `Expected <= 16384, got ${unicodeBytes}`);
+  assert.equal(outUnicode.meta.truncated, true);
+
+  // Boundary check near 16383/16384
+  const exactMap = { meta: { url: 'https://example.test' }, ui: { interactive: [{ role: 'button', name: 'a'.repeat(16200), loc: '#a' }] } };
+  const outExact = enforceMapBudget(exactMap, 16384);
+  assert.ok(Buffer.byteLength(JSON.stringify(outExact, null, 2), 'utf8') <= 16384);
+});
+
+test('P2-01 Empty Flow Guard: capture-flow --flow with empty steps[] exits 1 with EMPTY_FLOW_STEPS without launching browser', () => {
+  const dir = makeTmpDir('qa-p201-empty-flow-');
+  try {
+    const flowFile = path.join(dir, 'empty-flow.json');
+    fs.writeFileSync(flowFile, JSON.stringify({ auth: { mode: 'none' }, steps: [] }), 'utf8');
+
+    const res = spawnSync(process.execPath, [CAPTURE_FLOW_PATH, '--flow', flowFile], { encoding: 'utf8' });
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /EMPTY_FLOW_STEPS/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

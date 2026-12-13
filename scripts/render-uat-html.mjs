@@ -38,14 +38,24 @@ export function extFromContentType(ct, filePath) {
 
 export function materializeEvidence(summary, htmlPath, evidenceDir) {
   const htmlDir = path.dirname(htmlPath);
-  let extracted = 0;
+  let expected = 0;
+  let materialized = 0;
+  let missing = 0;
+  const missingPaths = [];
+  const usedDestNames = new Set();
   let seq = 1;
 
   for (const sc of summary.scenarios) {
     sc.evidenceLinks = [];
     for (const img of sc.images) {
+      expected++;
       const ext = extFromContentType(img.contentType, img.path);
-      const fileName = `${String(seq).padStart(2, '0')}-${sanitizeSlug(sc.shortTitle, 32)}-${sanitizeSlug(img.name, 24)}${ext}`;
+      const originSlug = img.sourceDir ? `-${sanitizeSlug(path.basename(img.sourceDir), 16)}` : '';
+      let fileName = `${String(seq).padStart(2, '0')}-${sanitizeSlug(sc.shortTitle, 32)}-${sanitizeSlug(img.name, 24)}${originSlug}${ext}`;
+      while (usedDestNames.has(fileName)) {
+        seq++;
+        fileName = `${String(seq).padStart(2, '0')}-${sanitizeSlug(sc.shortTitle, 32)}-${sanitizeSlug(img.name, 24)}${originSlug}${ext}`;
+      }
       const destPath = path.join(evidenceDir, fileName);
 
       let written = false;
@@ -54,28 +64,35 @@ export function materializeEvidence(summary, htmlPath, evidenceDir) {
         fs.writeFileSync(destPath, Buffer.from(img.body, 'base64'));
         written = true;
       } else if (img.path) {
-        const candidates = [
-          path.resolve(img.path),
-          path.resolve(summary.sourceDir, img.path),
-        ];
+        const candidates = [];
+        if (img.sourceDir) candidates.push(path.resolve(img.sourceDir, img.path));
+        if (summary.sourceDir) candidates.push(path.resolve(summary.sourceDir, img.path));
+        candidates.push(path.resolve(img.path));
         const existing = candidates.find((p) => fs.existsSync(p));
         if (existing) {
           fs.mkdirSync(evidenceDir, { recursive: true });
           fs.copyFileSync(existing, destPath);
           written = true;
+        } else {
+          missing++;
+          missingPaths.push(img.path);
         }
+      } else {
+        missing++;
+        missingPaths.push(img.name || 'unnamed-evidence');
       }
 
       if (written) {
+        usedDestNames.add(fileName);
         const rawRel = path.relative(htmlDir, destPath).replace(/\\/g, '/');
         const rel = rawRel.startsWith('.') ? rawRel : `./${rawRel}`;
         sc.evidenceLinks.push({ label: img.name, relPath: rel });
-        extracted++;
+        materialized++;
         seq++;
       }
     }
   }
-  return extracted;
+  return { expected, materialized, missing, missingPaths };
 }
 
 export function buildHtmlReport(summary, customTitle, meta = null) {
@@ -97,10 +114,23 @@ export function buildHtmlReport(summary, customTitle, meta = null) {
     })
     .join('\n');
 
+  const evaluation = summary.evaluation || {
+    canonicalStatus: summary.canonicalStatus,
+    criteria: [],
+    openBlockers: 0,
+    recommendationConflict: { hasConflict: false, message: '', recommendation: '' },
+  };
+  const recText = meta ? (meta.releaseRecommendation ?? meta.recommendation ?? '') : '';
+  const conflict = evaluation.recommendationConflict || { hasConflict: false, message: '' };
+  const conflictBannerHtml = conflict.hasConflict
+    ? `<div class="conflict-banner"><strong>CONFLICT — Human Review Required</strong>: ${escapeHtml(conflict.message)}</div>`
+    : '';
+
   const execSummaryHtml = meta
     ? `<section class="card">
         <h2>1. Executive Summary &amp; Scope</h2>
-        ${meta.release || meta.targetEnv || meta.buildCommit ? `<p class="meta">Release: <strong>${escapeHtml(meta.release || 'N/A')}</strong> · Target Env: <code>${escapeHtml(meta.targetEnv || 'N/A')}</code> · Build/Commit: <code>${escapeHtml(meta.buildCommit || 'N/A')}</code>${meta.recommendation ? ` · Recommendation: <strong>${escapeHtml(meta.recommendation)}</strong>` : ''}</p>` : ''}
+        ${conflictBannerHtml}
+        ${meta.release || meta.targetEnv || meta.buildCommit || recText ? `<p class="meta">Release: <strong>${escapeHtml(meta.release || 'N/A')}</strong> · Target Env: <code>${escapeHtml(meta.targetEnv || 'N/A')}</code> · Build/Commit: <code>${escapeHtml(meta.buildCommit || 'N/A')}</code>${recText ? ` · Recommendation: <strong>${escapeHtml(recText)}</strong>` : ''}</p>` : ''}
         ${meta.executiveSummary ? `<p>${escapeHtml(meta.executiveSummary)}</p>` : ''}
         ${Array.isArray(meta.inScope) && meta.inScope.length ? `<p class="meta"><strong>In-Scope:</strong> ${meta.inScope.map(escapeHtml).join(', ')}</p>` : ''}
         ${Array.isArray(meta.outOfScope) && meta.outOfScope.length ? `<p class="meta"><strong>Out-of-Scope:</strong> ${meta.outOfScope.map(escapeHtml).join(', ')}</p>` : ''}
@@ -108,30 +138,42 @@ export function buildHtmlReport(summary, customTitle, meta = null) {
     : '';
 
   const defects = meta && Array.isArray(meta.defects) ? meta.defects : [];
-  const openBlockers = defects.filter(
-    (d) =>
-      String(d.classification || '').toLowerCase() === 'confirmed defect' &&
-      /^s[12]$/i.test(String(d.severity || '')),
-  ).length;
-  const blockingFails = summary.tiers['@smoke'].failed + summary.tiers['@critical'].failed;
   const qViolations = Array.isArray(summary.quarantineViolations) ? summary.quarantineViolations : [];
   const softFindings = Array.isArray(summary.softFindingItems) ? summary.softFindingItems : [];
+  const criteriaList = Array.isArray(evaluation.criteria) ? evaluation.criteria : [];
 
-  const exitCriteriaHtml = meta
-    ? `<section class="card">
+  const renderCriterionPill = (c) => {
+    const label = c.badgeText || c.status;
+    if (c.status === 'Pass') return `<span class="pill-pass">${escapeHtml(label)}</span>`;
+    if (c.status === 'Warn') return `<span class="pill-warn">${escapeHtml(label)}</span>`;
+    return `<span class="pill-fail">${escapeHtml(label)}</span>`;
+  };
+
+  const exitCriteriaHtml =
+    criteriaList.length > 0
+      ? `<section class="card">
         <h2>2. Exit Criteria Evaluation (ISTQB CTFL v4.0 §5.3.2)</h2>
         <table>
           <thead><tr><th>Exit Criterion</th><th>Target</th><th>Observed</th><th>Result</th></tr></thead>
           <tbody>
-            <tr><td>Blocking tiers (<code>@smoke</code> / <code>@critical</code>) hard failures</td><td>0</td><td>${blockingFails}</td><td>${blockingFails === 0 ? '<span class="pill-pass">Pass</span>' : '<span class="pill-fail">Fail</span>'}</td></tr>
-            <tr><td>Global / setup errors &amp; 0-test guard</td><td>0 errors, &gt; 0 tests</td><td>${summary.globalErrors.length} errors, ${summary.counts.total} tests</td><td>${summary.globalErrors.length === 0 && summary.counts.total > 0 ? '<span class="pill-pass">Pass</span>' : '<span class="pill-fail">Fail</span>'}</td></tr>
-            <tr><td>Soft-assert &amp; flaky findings</td><td>0 unreviewed</td><td>${summary.counts.flaky} flaky, ${softFindings.length} soft</td><td>${summary.counts.flaky === 0 && softFindings.length === 0 ? '<span class="pill-pass">Pass</span>' : '<span class="pill-warn">Findings</span>'}</td></tr>
-            <tr><td>Open <code>S1</code> / <code>S2</code> Confirmed Defects</td><td>0 blockers</td><td>${openBlockers}</td><td>${openBlockers === 0 ? '<span class="pill-pass">Pass</span>' : '<span class="pill-fail">Fail</span>'}</td></tr>
-            <tr><td>Quarantined tests (<code>@quarantine</code>)</td><td>0 violations</td><td>${qViolations.length} violation(s), ${summary.quarantinedItems.length} active</td><td>${qViolations.length > 0 ? '<span class="pill-fail">Fail</span>' : summary.quarantinedItems.length === 0 ? '<span class="pill-pass">Pass</span>' : '<span class="pill-warn">Governed</span>'}</td></tr>
+            ${criteriaList
+              .map(
+                (c) =>
+                  `<tr><td>${escapeHtml(c.label)}</td><td>${escapeHtml(c.target || '-')}</td><td>${escapeHtml(c.observed || c.detail || '-')}</td><td>${renderCriterionPill(c)}</td></tr>`,
+              )
+              .join('\n            ')}
           </tbody>
         </table>
       </section>`
-    : '';
+      : '';
+
+  const evSummary = summary.evidenceSummary;
+  const missingEvidenceHtml =
+    evSummary && evSummary.missing > 0
+      ? `<section class="card"><div class="issue ${evSummary.isUatMode ? '' : 'warn-box'}"><h3>Missing Evidence (${evSummary.missing}/${evSummary.expected})</h3><ul>${evSummary.missingPaths
+          .map((p) => `<li><code>${escapeHtml(p)}</code></li>`)
+          .join('')}</ul></div></section>`
+      : '';
 
   const scenariosWithEvidence = summary.scenarios.filter((s) => Array.isArray(s.evidenceLinks) && s.evidenceLinks.length > 0);
   const evidenceGalleryHtml =
@@ -295,6 +337,7 @@ export function buildHtmlReport(summary, customTitle, meta = null) {
   th { background:#f1f5f9; font-weight:600; }
   .issue { border-left:4px solid var(--fail); padding:8px 12px; margin-bottom:12px; background:#fff5f5; border-radius:4px; page-break-inside:avoid; }
   .warn-box { border-left-color:var(--warn); background:#fffbeb; }
+  .conflict-banner { border:1px solid var(--fail); border-left:6px solid var(--fail); background:var(--fail-bg); color:var(--fail); padding:10px 14px; border-radius:6px; margin-bottom:12px; font-size:13px; }
   .ev-card { border:1px solid var(--border); border-radius:6px; padding:12px; margin-bottom:12px; page-break-inside:avoid; }
   .ev-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
   .ev-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:10px; }
@@ -334,6 +377,7 @@ export function buildHtmlReport(summary, customTitle, meta = null) {
 
   ${execSummaryHtml}
   ${exitCriteriaHtml}
+  ${missingEvidenceHtml}
   ${activeTiers.length > 0 ? `<section class="card"><h2>Test Measures by Tier</h2><table><thead><tr><th>Tier</th><th>Total</th><th>Passed</th><th>Failed</th><th>Flaky</th><th>Skipped</th><th>Pass Rate</th></tr></thead><tbody>${tierRows}</tbody></table></section>` : ''}
   ${evidenceGalleryHtml}
   ${globalErrHtml}
