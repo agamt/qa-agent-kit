@@ -67,7 +67,8 @@ export function materializeEvidence(summary, htmlPath, evidenceDir) {
       }
 
       if (written) {
-        const rel = path.relative(htmlDir, destPath).replace(/\\/g, '/');
+        const rawRel = path.relative(htmlDir, destPath).replace(/\\/g, '/');
+        const rel = rawRel.startsWith('.') ? rawRel : `./${rawRel}`;
         sc.evidenceLinks.push({ label: img.name, relPath: rel });
         extracted++;
         seq++;

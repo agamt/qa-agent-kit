@@ -138,6 +138,18 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
 | `capture-flow.mjs` | 3-Layer Knowledge Map (`_map.json`), flow capture (`_delta.json`), local `--diff`, dan `probe` | `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"` |
 | `sync-wrappers.mjs` | Menyinkronkan wrapper ke `.agents/` dan mengecek parity SHA-256 | `node qa-agent-kit/scripts/sync-wrappers.mjs --check` |
 
+### Arsip Report per Run (`REPORT_HISTORY=true`)
+
+Aktifkan `REPORT_HISTORY=true` di `.env` agar run lokal tidak saling menimpa (tetap nonaktif otomatis di CI kecuali memakai `--history`). Setiap run tersimpan mandiri di `reports/runs/<ts>_<env>_<label>_<STATUS>/` lengkap dengan `evidence/` terisolasi:
+
+```powershell
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label init
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label regression
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label retest-BUG-12
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label uat --html reports/uat-report.html --meta uat-meta.json
+node qa-agent-kit/scripts/parse-playwright-json.mjs --reindex   # sinkronkan index.md setelah hapus folder manual
+```
+
 ---
 
 ## 6. Guardrail Penting & Yang Dilarang

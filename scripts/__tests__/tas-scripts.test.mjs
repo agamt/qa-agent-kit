@@ -595,3 +595,224 @@ test('qa-snapshot: readKitBudget enforces Two-Tier Token Budget caps (17000 tota
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('parse-playwright-json: REPORT_HISTORY default off writes latest only without runs/', () => {
+  const dir = makeTmpDir('qa-hist-off-');
+  try {
+    const file = path.join(dir, 'results.json');
+    const saveFile = path.join(dir, 'reports', 'summary.md');
+    const runsDir = path.join(dir, 'reports', 'runs');
+    fs.writeFileSync(file, JSON.stringify({ suites: [makePwSpec('CHK-01')], errors: [] }), 'utf8');
+
+    const env = { ...process.env, REPORT_HISTORY: '', CI: '' };
+    const res = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--save', saveFile, '--runs-dir', runsDir, '--now', '2026-12-13T10:00:00Z'],
+      { encoding: 'utf8', env },
+    );
+    assert.equal(res.status, 0);
+    assert.equal(fs.existsSync(saveFile), true);
+    assert.equal(fs.existsSync(runsDir), false);
+
+    const envFalse = { ...process.env, REPORT_HISTORY: 'false', CI: '' };
+    const resFalse = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--save', saveFile, '--runs-dir', runsDir, '--now', '2026-12-13T10:00:00Z'],
+      { encoding: 'utf8', env: envFalse },
+    );
+    assert.equal(resFalse.status, 0);
+    assert.equal(fs.existsSync(runsDir), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('parse-playwright-json: REPORT_HISTORY=true + --label creates archive folder, meta.json, and index.md', () => {
+  const dir = makeTmpDir('qa-hist-basic-');
+  try {
+    const file = path.join(dir, 'results.json');
+    const runsDir = path.join(dir, 'runs');
+    fs.writeFileSync(file, JSON.stringify({ suites: [makePwSpec('CHK-01')], errors: [] }), 'utf8');
+
+    const env = { ...process.env, REPORT_HISTORY: 'true', TARGET_ENV: 'local', CI: '' };
+    const res = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--label', 'regression', '--runs-dir', runsDir, '--now', '2026-12-13T10:00:00Z'],
+      { encoding: 'utf8', env },
+    );
+    assert.equal(res.status, 0);
+
+    const expectedFolder = '20261213-100000_local_regression_CLEAN-PASS';
+    const runFolder = path.join(runsDir, expectedFolder);
+    assert.equal(fs.existsSync(path.join(runFolder, 'summary.md')), true);
+    const meta = JSON.parse(fs.readFileSync(path.join(runFolder, 'meta.json'), 'utf8'));
+    assert.equal(meta.folder, expectedFolder);
+    assert.equal(meta.timestamp, '2026-12-13T10:00:00.000Z');
+    assert.equal(meta.env, 'local');
+    assert.equal(meta.label, 'regression');
+    assert.equal(meta.status, 'Clean Pass');
+    assert.deepEqual(meta.counts, { passed: 1, failed: 0, flaky: 0, skipped: 0, total: 1 });
+    assert.equal(meta.hasHtml, false);
+    assert.equal(meta.hasEvidence, false);
+
+    const indexMd = fs.readFileSync(path.join(runsDir, 'index.md'), 'utf8');
+    assert.match(indexMd, /Total Archived Runs:\*\* 1/);
+    assert.match(indexMd, /20261213-100000_local_regression_CLEAN-PASS\/summary\.md/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('parse-playwright-json: archived HTML isolates ./evidence/ even if latest evidence/ is deleted', () => {
+  const dir = makeTmpDir('qa-hist-html-');
+  try {
+    const pngBase64 = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+    const file = path.join(dir, 'results.json');
+    const latestHtml = path.join(dir, 'reports', 'uat-report.html');
+    const latestEvidence = path.join(dir, 'reports', 'evidence');
+    const runsDir = path.join(dir, 'reports', 'runs');
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        suites: [
+          makePwSpec('CHK-05', {
+            results: [
+              {
+                status: 'passed',
+                duration: 100,
+                attachments: [{ name: 'uat-step-final', contentType: 'image/png', body: pngBase64 }],
+              },
+            ],
+          }),
+        ],
+        errors: [],
+      }),
+      'utf8',
+    );
+
+    const env = { ...process.env, REPORT_HISTORY: 'true', TARGET_ENV: 'local', CI: '' };
+    const res = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--html', latestHtml, '--runs-dir', runsDir, '--now', '2026-12-13T11:00:00Z'],
+      { encoding: 'utf8', env },
+    );
+    assert.equal(res.status, 0);
+    assert.match(res.stderr, /\[warn\] UAT HTML archived without --meta/);
+
+    fs.rmSync(latestEvidence, { recursive: true, force: true });
+
+    const runFolder = path.join(runsDir, '20261213-110000_local_uat_CLEAN-PASS');
+    const archivedHtml = fs.readFileSync(path.join(runFolder, 'uat-report.html'), 'utf8');
+    assert.match(archivedHtml, /src="\.\/evidence\//);
+    assert.equal(/\.\.\/evidence\//.test(archivedHtml), false);
+
+    const archivedEvFiles = fs.readdirSync(path.join(runFolder, 'evidence'));
+    assert.equal(archivedEvFiles.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('parse-playwright-json: archive precedence (CI=true disables, --history overrides CI, --no-history always disables)', () => {
+  const dir = makeTmpDir('qa-hist-prec-');
+  try {
+    const file = path.join(dir, 'results.json');
+    fs.writeFileSync(file, JSON.stringify({ suites: [makePwSpec('CHK-01')], errors: [] }), 'utf8');
+
+    const runsCi = path.join(dir, 'runs-ci');
+    const resCi = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--runs-dir', runsCi, '--now', '2026-12-13T12:00:00Z'],
+      { encoding: 'utf8', env: { ...process.env, CI: 'true', REPORT_HISTORY: 'true' } },
+    );
+    assert.equal(resCi.status, 0);
+    assert.equal(fs.existsSync(runsCi), false);
+
+    const runsCiForce = path.join(dir, 'runs-ci-force');
+    const resCiForce = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--history', '--runs-dir', runsCiForce, '--now', '2026-12-13T12:00:00Z'],
+      { encoding: 'utf8', env: { ...process.env, CI: 'true', REPORT_HISTORY: '' } },
+    );
+    assert.equal(resCiForce.status, 0);
+    assert.equal(fs.existsSync(path.join(runsCiForce, 'index.md')), true);
+
+    const runsNoHist = path.join(dir, 'runs-no-hist');
+    const resNoHist = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--file', file, '--no-history', '--runs-dir', runsNoHist, '--now', '2026-12-13T12:00:00Z'],
+      { encoding: 'utf8', env: { ...process.env, CI: '', REPORT_HISTORY: 'true' } },
+    );
+    assert.equal(resNoHist.status, 0);
+    assert.equal(fs.existsSync(runsNoHist), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('parse-playwright-json: --reindex self-heals index.md after manual folder deletion', () => {
+  const dir = makeTmpDir('qa-hist-reindex-');
+  try {
+    const file = path.join(dir, 'results.json');
+    const runsDir = path.join(dir, 'runs');
+    fs.writeFileSync(file, JSON.stringify({ suites: [makePwSpec('CHK-01')], errors: [] }), 'utf8');
+    const env = { ...process.env, REPORT_HISTORY: 'true', TARGET_ENV: 'local', CI: '' };
+
+    assert.equal(
+      spawnSync(
+        process.execPath,
+        [PARSER_PATH, '--file', file, '--label', 'init', '--runs-dir', runsDir, '--now', '2026-12-13T09:00:00Z'],
+        { encoding: 'utf8', env },
+      ).status,
+      0,
+    );
+    assert.equal(
+      spawnSync(
+        process.execPath,
+        [PARSER_PATH, '--file', file, '--label', 'regression', '--runs-dir', runsDir, '--now', '2026-12-13T10:00:00Z'],
+        { encoding: 'utf8', env },
+      ).status,
+      0,
+    );
+
+    assert.match(fs.readFileSync(path.join(runsDir, 'index.md'), 'utf8'), /Total Archived Runs:\*\* 2/);
+
+    const deletedFolder = '20261213-090000_local_init_CLEAN-PASS';
+    fs.rmSync(path.join(runsDir, deletedFolder), { recursive: true, force: true });
+
+    const reindexRes = spawnSync(
+      process.execPath,
+      [PARSER_PATH, '--reindex', '--runs-dir', runsDir, '--now', '2026-12-13T10:05:00Z'],
+      { encoding: 'utf8', env },
+    );
+    assert.equal(reindexRes.status, 0);
+
+    const updatedIndex = fs.readFileSync(path.join(runsDir, 'index.md'), 'utf8');
+    assert.match(updatedIndex, /Total Archived Runs:\*\* 1/);
+    assert.equal(updatedIndex.includes(deletedFolder), false);
+    assert.match(updatedIndex, /20261213-100000_local_regression_CLEAN-PASS/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('parse-playwright-json: identical --now and parameters append -2 collision suffix without overwriting', () => {
+  const dir = makeTmpDir('qa-hist-collision-');
+  try {
+    const file = path.join(dir, 'results.json');
+    const runsDir = path.join(dir, 'runs');
+    fs.writeFileSync(file, JSON.stringify({ suites: [makePwSpec('CHK-01')], errors: [] }), 'utf8');
+    const env = { ...process.env, REPORT_HISTORY: 'true', TARGET_ENV: 'local', CI: '' };
+    const cliArgs = [PARSER_PATH, '--file', file, '--label', 'init', '--runs-dir', runsDir, '--now', '2026-12-13T10:00:00Z'];
+
+    assert.equal(spawnSync(process.execPath, cliArgs, { encoding: 'utf8', env }).status, 0);
+    assert.equal(spawnSync(process.execPath, cliArgs, { encoding: 'utf8', env }).status, 0);
+
+    assert.equal(fs.existsSync(path.join(runsDir, '20261213-100000_local_init_CLEAN-PASS', 'summary.md')), true);
+    assert.equal(fs.existsSync(path.join(runsDir, '20261213-100000_local_init_CLEAN-PASS-2', 'summary.md')), true);
+    const indexMd = fs.readFileSync(path.join(runsDir, 'index.md'), 'utf8');
+    assert.match(indexMd, /Total Archived Runs:\*\* 2/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

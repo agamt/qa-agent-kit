@@ -27,14 +27,19 @@ Options:
   --meta <path>          Optional ISTQB/UAT metadata JSON
   --evidence-dir <dir>   Directory for extracted screenshot PNGs (default: <dirname(html)>/evidence)
   --title <text>         Optional report title override
-  --now <YYYY-MM-DD>     Reference UTC date for deterministic @quarantine expiry checks
+  --now <ISO|YYYY-MM-DD> Reference UTC date/timestamp for deterministic checks & archive naming
+  --history              Force enable per-run archiving (overrides CI=true)
+  --no-history           Force disable per-run archiving
+  --label <string>       Run context label (e.g. init, regression, retest-BUG-12, uat)
+  --runs-dir <dir>       Archive directory (default: <REPORT_DIR>/runs)
+  --reindex              Rebuild <runs-dir>/index.md from disk without --file
   --fail-on-flaky        Exit 1 when status is 'Pass with Findings' (flaky or soft-assert findings)
   --no-exit-fail         Always exit 0 after printing summary (opt-out from fail-closed CI gate)
   --help                 Show this help message`);
 }
 
 export function parseArgs(argv) {
-  const args = { files: [], failOnFlaky: false, noExitFail: false };
+  const args = { files: [], failOnFlaky: false, noExitFail: false, history: false, noHistory: false, reindex: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--help' || k === '-h') args.help = true;
@@ -45,6 +50,11 @@ export function parseArgs(argv) {
     else if (k === '--evidence-dir' && argv[i + 1]) args.evidenceDir = argv[++i];
     else if (k === '--title' && argv[i + 1]) args.title = argv[++i];
     else if (k === '--now' && argv[i + 1]) args.now = argv[++i];
+    else if (k === '--history') args.history = true;
+    else if (k === '--no-history') args.noHistory = true;
+    else if (k === '--label' && argv[i + 1]) args.label = argv[++i];
+    else if (k === '--runs-dir' && argv[i + 1]) args.runsDir = argv[++i];
+    else if (k === '--reindex') args.reindex = true;
     else if (k === '--fail-on-flaky') args.failOnFlaky = true;
     else if (k === '--no-exit-fail') args.noExitFail = true;
   }
@@ -721,11 +731,209 @@ export function buildMarkdownReport(summary, customTitle) {
   return lines.join('\n') + '\n';
 }
 
+export function resolveArchiveEnabled(flags = {}, env = process.env) {
+  if (flags.noHistory) return false;
+  if (flags.history) return true;
+  const ciVal = String((env && env.CI) || '').trim();
+  if (/^(true|1)$/i.test(ciVal)) return false;
+  const histVal = String((env && env.REPORT_HISTORY) || '').trim();
+  if (/^true$/i.test(histVal)) return true;
+  return false;
+}
+
+function parseNowDate(nowInput) {
+  if (!nowInput) return { date: new Date(), useUtc: false };
+  const raw = String(nowInput).trim();
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const useUtc = isDateOnly || raw.endsWith('Z');
+  const date = new Date(isDateOnly ? `${raw}T00:00:00Z` : raw);
+  if (Number.isNaN(date.getTime())) {
+    return { date: new Date(), useUtc: false };
+  }
+  return { date, useUtc };
+}
+
+function formatArchiveTimestamp(date, useUtc) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const y = useUtc ? date.getUTCFullYear() : date.getFullYear();
+  const m = pad((useUtc ? date.getUTCMonth() : date.getMonth()) + 1);
+  const d = pad(useUtc ? date.getUTCDate() : date.getDate());
+  const hh = pad(useUtc ? date.getUTCHours() : date.getHours());
+  const mm = pad(useUtc ? date.getUTCMinutes() : date.getMinutes());
+  const ss = pad(useUtc ? date.getUTCSeconds() : date.getSeconds());
+  return `${y}${m}${d}-${hh}${mm}${ss}`;
+}
+
+function sanitizeArchiveSegment(val, { lowercase = false, maxLen = 64, fallback = 'item' } = {}) {
+  let s = String(val || '');
+  if (lowercase) s = s.toLowerCase();
+  s = s.replace(/[^a-zA-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (maxLen > 0) s = s.slice(0, maxLen).replace(/-+$/g, '');
+  return s || fallback;
+}
+
+function mapStatusToSlug(canonicalStatus) {
+  const map = {
+    'Clean Pass': 'CLEAN-PASS',
+    'Pass with Findings': 'PASS-WITH-FINDINGS',
+    Fail: 'FAIL',
+    Blocked: 'BLOCKED',
+    Unavailable: 'UNAVAILABLE',
+  };
+  return map[canonicalStatus] || String(canonicalStatus || 'UNKNOWN').toUpperCase().replace(/[^A-Z0-9]+/g, '-');
+}
+
+export function resolveRunsDir(args = {}, env = process.env) {
+  if (args.runsDir) return path.resolve(args.runsDir);
+  const baseDir = env.REPORT_DIR || path.dirname(args.save || args.html || 'reports/results.json') || 'reports';
+  return path.resolve(path.join(baseDir, 'runs'));
+}
+
+export function rebuildRunsIndex(runsDir, nowIso = new Date().toISOString()) {
+  fs.mkdirSync(runsDir, { recursive: true });
+  const entries = fs.readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  const runs = [];
+  for (const entry of entries) {
+    const metaPath = path.join(runsDir, entry.name, 'meta.json');
+    if (!fs.existsSync(metaPath)) continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf8').replace(/^\uFEFF/, ''));
+      if (parsed && typeof parsed === 'object') {
+        runs.push({ ...parsed, folder: parsed.folder || entry.name });
+      }
+    } catch {
+      // Skip corrupt meta.json safely
+    }
+  }
+
+  runs.sort((a, b) => {
+    const ta = Date.parse(a.timestamp || '') || 0;
+    const tb = Date.parse(b.timestamp || '') || 0;
+    if (tb !== ta) return tb - ta;
+    return String(b.folder || '').localeCompare(String(a.folder || ''));
+  });
+
+  const lines = [
+    '# Test Run History Index',
+    '',
+    `- **Total Archived Runs:** ${runs.length}`,
+    `- **Last Updated:** ${nowIso}`,
+    '',
+  ];
+
+  if (runs.length === 0) {
+    lines.push('_No archived runs found._', '');
+  } else {
+    lines.push(
+      '| Timestamp | Env | Label | Status | Pass / Fail / Flaky / Skip | Reports |',
+      '| --- | --- | --- | --- | --- | --- |',
+    );
+    for (const r of runs) {
+      const c = r.counts || {};
+      const countsStr = `${c.passed ?? 0} / ${c.failed ?? 0} / ${c.flaky ?? 0} / ${c.skipped ?? 0}`;
+      const folder = r.folder;
+      const reportsCol = r.hasHtml
+        ? `[Summary](./${folder}/summary.md) \\| [UAT HTML](./${folder}/uat-report.html)`
+        : `[Summary](./${folder}/summary.md)`;
+      lines.push(
+        `| ${r.timestamp || ''} | ${r.env || 'local'} | ${r.label || 'run'} | ${r.status || ''} | ${countsStr} | ${reportsCol} |`,
+      );
+    }
+    lines.push('');
+  }
+
+  fs.writeFileSync(path.join(runsDir, 'index.md'), lines.join('\n'), 'utf8');
+  return runs.length;
+}
+
+function archiveRunReport({ summary, md, args, meta, env = process.env }) {
+  const { date, useUtc } = parseNowDate(args.now);
+  const timestampIso = date.toISOString();
+  const tsSegment = formatArchiveTimestamp(date, useUtc);
+  const envSlug = sanitizeArchiveSegment(env.TARGET_ENV || 'local', { lowercase: true, fallback: 'local' });
+  const defaultLabel = env.EVIDENCE_MODE === 'uat-final' || Boolean(args.html) ? 'uat' : 'run';
+  const labelSlug = sanitizeArchiveSegment(args.label || defaultLabel, {
+    lowercase: false,
+    maxLen: 32,
+    fallback: 'run',
+  });
+  const statusSlug = mapStatusToSlug(summary.canonicalStatus);
+  const baseName = `${tsSegment}_${envSlug}_${labelSlug}_${statusSlug}`;
+
+  const runsDir = resolveRunsDir(args, env);
+  fs.mkdirSync(runsDir, { recursive: true });
+  let folder = baseName;
+  let suffix = 2;
+  while (fs.existsSync(path.join(runsDir, folder))) {
+    folder = `${baseName}-${suffix++}`;
+  }
+  const runFolder = path.join(runsDir, folder);
+  fs.mkdirSync(runFolder, { recursive: true });
+
+  fs.writeFileSync(path.join(runFolder, 'summary.md'), md, 'utf8');
+
+  let hasHtml = false;
+  let hasEvidence = false;
+  if (args.html) {
+    const runHtmlPath = path.join(runFolder, 'uat-report.html');
+    const runEvidenceDir = path.join(runFolder, 'evidence');
+    const extracted = materializeEvidence(summary, runHtmlPath, runEvidenceDir);
+    fs.writeFileSync(runHtmlPath, buildHtmlReport(summary, args.title, meta), 'utf8');
+    hasHtml = true;
+    hasEvidence = extracted > 0;
+    if ((labelSlug === 'uat' || env.EVIDENCE_MODE === 'uat-final') && !args.meta) {
+      console.error(
+        '[warn] UAT HTML archived without --meta; pass --meta uat-report-meta.json for full ISTQB/UAT sign-off metadata.',
+      );
+    }
+  }
+
+  const metaJson = {
+    folder,
+    timestamp: timestampIso,
+    env: envSlug,
+    label: labelSlug,
+    status: summary.canonicalStatus,
+    counts: {
+      passed: summary.counts.passed,
+      failed: summary.counts.failed,
+      flaky: summary.counts.flaky,
+      skipped: summary.counts.skipped,
+      total: summary.counts.total,
+    },
+    testRunId: env.TEST_RUN_ID || '',
+    title: args.title || (meta && meta.reportTitle) || '',
+    hasHtml,
+    hasEvidence,
+  };
+  fs.writeFileSync(path.join(runFolder, 'meta.json'), JSON.stringify(metaJson, null, 2) + '\n', 'utf8');
+
+  rebuildRunsIndex(runsDir, timestampIso);
+  console.log(`Archived run report to ${runFolder}`);
+  return { runsDir, runFolder, folder };
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.help || args.files.length === 0) {
+  if (args.help) {
     printHelp();
-    process.exit(args.help ? 0 : 1);
+    process.exit(0);
+  }
+  if (args.reindex) {
+    try {
+      const runsDir = resolveRunsDir(args, process.env);
+      const { date } = parseNowDate(args.now);
+      const count = rebuildRunsIndex(runsDir, date.toISOString());
+      console.log(`Rebuilt runs index at ${path.join(runsDir, 'index.md')} (${count} archived run(s))`);
+      process.exit(0);
+    } catch (err) {
+      console.error(`[ERROR] Failed to rebuild runs index: ${err.message}`);
+      process.exit(1);
+    }
+  }
+  if (args.files.length === 0) {
+    printHelp();
+    process.exit(1);
   }
 
   const resolvedFiles = args.files.map((f) => path.resolve(f));
@@ -746,7 +954,7 @@ function main() {
     meta = JSON.parse(fs.readFileSync(resolvedMeta, 'utf8').replace(/^\uFEFF/, ''));
   }
 
-  const nowIso = args.now || new Date().toISOString().slice(0, 10);
+  const nowIsoDate = (args.now || new Date().toISOString()).slice(0, 10);
   const stats = resolvedFiles.map((rf) => fs.statSync(rf));
   const latestMtimeIso = new Date(Math.max(...stats.map((s) => s.mtimeMs))).toISOString();
   const parsedList = resolvedFiles.map((rf) =>
@@ -763,10 +971,10 @@ function main() {
   let summary;
   if (hasArray) {
     const mergedFeatures = parsedList.length === 1 ? parsedList[0] : mergeCucumberJsons(parsedList);
-    summary = analyzeCucumberReport(resolvedFiles[0], mergedFeatures, latestMtimeIso, nowIso);
+    summary = analyzeCucumberReport(resolvedFiles[0], mergedFeatures, latestMtimeIso, nowIsoDate);
   } else {
     const mergedData = parsedList.length === 1 ? parsedList[0] : mergePlaywrightJsons(parsedList);
-    summary = analyzeReport(resolvedFiles[0], mergedData, latestMtimeIso, nowIso);
+    summary = analyzeReport(resolvedFiles[0], mergedData, latestMtimeIso, nowIsoDate);
   }
 
   const md = buildMarkdownReport(summary, args.title || (meta && meta.reportTitle));
@@ -788,6 +996,10 @@ function main() {
     console.log(
       `Saved printable HTML report (Save-as-PDF ready) to ${htmlPath}${extracted > 0 ? ` (${extracted} evidence image(s) in ${evidenceDir})` : ''}`,
     );
+  }
+
+  if (resolveArchiveEnabled(args, process.env)) {
+    archiveRunReport({ summary, md, args, meta, env: process.env });
   }
 
   process.stdout.write(md);

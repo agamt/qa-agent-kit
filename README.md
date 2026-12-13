@@ -162,6 +162,20 @@ Keep `adapter/project-*.md` (Zero-PII/Zero-Secret) tracked in Git as the team & 
 
 Keep `.env`, `.auth/`, `evals/`, `reports/`, `test-results/`, and `capture-output/` gitignored (already configured in `qa-agent-kit/.gitignore`). For detailed daily workflows, model routing tips, and copy-paste prompts, see [HOW-TO-USE.md](./HOW-TO-USE.md).
 
+### Per-Run Report History (`Latest + Self-Healing Archive`)
+
+Set `REPORT_HISTORY=true` in `.env` (auto-disabled when `CI=true` unless `--history` is passed) to archive each local run into `reports/runs/<YYYYMMDD-HHmmss>_<env>_<label>_<STATUS>/` with self-contained `summary.md`, `meta.json`, and isolated `uat-report.html` + `./evidence/`:
+
+```powershell
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label init
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label regression
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label retest-BUG-12
+node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --label uat --html reports/uat-report.html --meta uat-meta.json
+node qa-agent-kit/scripts/parse-playwright-json.mjs --reindex
+```
+
+If you manually delete old run folders under `reports/runs/`, run `--reindex` to rebuild `reports/runs/index.md` from disk with zero broken links.
+
 ## Upgrading from v0.2 (Breaking Defaults)
 
 - **Parallel-first execution:** Write atomic, parallel-safe tests by default. Stateful chains require `@serial`, Human Gate approval, and a documented reason in `adapter/project-profile.md`.

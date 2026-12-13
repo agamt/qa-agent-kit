@@ -12,7 +12,7 @@
 - `parallel_command`: `npx playwright test <file> --workers=2 --fully-parallel`
 - `tier_command`: `npx playwright test --grep "@smoke|@critical"` *(never escape `|` as `\|` in JS regex)*
 - `exclude_command`: `npx playwright test --grep-invert "@quarantine|@mutating"`
-- `parser_command`: `node qa-agent-kit/scripts/parse-playwright-json.mjs --file <REPORT_DIR>/results.json` (add `--html <REPORT_DIR>/triage-report.html` for print-to-PDF; exits `1` on `Fail`, `0` tests, or expired `@quarantine`)
+- `parser_command`: `node qa-agent-kit/scripts/parse-playwright-json.mjs --file <REPORT_DIR>/results.json` (add `--html <REPORT_DIR>/triage-report.html` for print-to-PDF; `--label <init|regression|retest|uat>` when `REPORT_HISTORY=true`; `--reindex` to rebuild `<REPORT_DIR>/runs/index.md`; exits `1` on `Fail`, `0` tests, or expired `@quarantine`)
 
 **Track B (Cucumber BDD on Playwright):**
 - `static_command`: `npx tsc --noEmit -p .`
@@ -92,6 +92,7 @@
   ```
   When sharded (`PW_SHARDED=true`), merge shards in CI before parsing: `npx playwright merge-reports --reporter html,json,junit <REPORT_DIR>/blob` (set `PLAYWRIGHT_JSON_OUTPUT_NAME=<REPORT_DIR>/results.json`), then run `parse-playwright-json.mjs`.
 - **UAT Evidence Mode (`EVIDENCE_MODE=uat-final`):** Attach masked pre-teardown `@ui` screenshots via `UAT_MASK_SELECTORS` in `fixtures/index.ts` (zero-cost no-op in default `on-failure` mode).
+- **Per-Run History (`REPORT_HISTORY=true`):** Archives self-contained `summary.md`, `meta.json`, and isolated `uat-report.html` + `./evidence/` into `<REPORT_DIR>/runs/<ts>_<env>_<label>_<STATUS>/` (auto-disabled when `CI=true` unless `--history`); keep `reports/` (including `reports/runs/`) gitignored.
 - **Track B (`cucumber.cjs`):** Write `json:${reportDir}/json/cucumber-report.json` (plus `html`/`junit` when `REPORT_ENABLED !== 'false'`) and parse with `parse-playwright-json.mjs` (enforces 0-scenario Fail guard).
 
 ## A10. CI Job Matrix
