@@ -113,6 +113,18 @@ function readProjectManifests(cwd) {
   return { scripts, otherManifests };
 }
 
+export const KIT_TOKEN_CAPS = {
+  coreTotal: 17000,
+  coreMaxFile: 2500,
+  alwaysOnRule: 850,
+};
+
+function countMarkdownTokens(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return 0;
+  return Math.round(trimmed.split(/\s+/).length * 1.3);
+}
+
 export function readKitBudget(cwd) {
   const candidates = [path.join(cwd, 'qa-agent-kit'), cwd];
   const kitDir = candidates.find((dir) => fs.existsSync(path.join(dir, 'core')));
@@ -120,20 +132,31 @@ export function readKitBudget(cwd) {
   let coreFiles = 0;
   let coreLines = 0;
   let coreWords = 0;
+  let maxFileTokens = 0;
+  let maxFileTag = '-';
 
   if (kitDir) {
     const coreDir = path.join(kitDir, 'core');
     try {
       const entries = fs
         .readdirSync(coreDir, { withFileTypes: true })
-        .filter((e) => e.isFile() && e.name.endsWith('.md'));
+        .filter((e) => e.isFile() && e.name.endsWith('.md'))
+        .sort((a, b) => a.name.localeCompare(b.name));
       coreFiles = entries.length;
       for (const entry of entries) {
         const text = fs.readFileSync(path.join(coreDir, entry.name), 'utf8');
         if (text.length > 0) {
           coreLines += text.split(/\r?\n/).length;
           const trimmed = text.trim();
-          if (trimmed) coreWords += trimmed.split(/\s+/).length;
+          if (trimmed) {
+            const words = trimmed.split(/\s+/).length;
+            coreWords += words;
+            const fileTok = Math.round(words * 1.3);
+            if (fileTok > maxFileTokens) {
+              maxFileTokens = fileTok;
+              maxFileTag = entry.name.split('-')[0] || entry.name.replace(/\.md$/i, '');
+            }
+          }
         }
       }
     } catch {
@@ -142,6 +165,28 @@ export function readKitBudget(cwd) {
   }
 
   const coreTokens = Math.round(coreWords * 1.3);
+
+  const ruleCandidates = [
+    path.join(cwd, '.agents', 'rules', 'qa-kit-core.md'),
+    ...(kitDir ? [path.join(kitDir, 'wrappers', 'antigravity', 'rules', 'qa-kit-core.md')] : []),
+  ];
+  const rulePath = ruleCandidates.find((p) => fs.existsSync(p));
+  let ruleTokens = null;
+  if (rulePath) {
+    try {
+      ruleTokens = countMarkdownTokens(fs.readFileSync(rulePath, 'utf8'));
+    } catch {
+      ruleTokens = null;
+    }
+  }
+
+  const overCaps = [];
+  if (coreTokens > KIT_TOKEN_CAPS.coreTotal) overCaps.push(`CORE>${KIT_TOKEN_CAPS.coreTotal}`);
+  if (maxFileTokens > KIT_TOKEN_CAPS.coreMaxFile) overCaps.push(`${maxFileTag}>${KIT_TOKEN_CAPS.coreMaxFile}`);
+  if (ruleTokens !== null && ruleTokens > KIT_TOKEN_CAPS.alwaysOnRule) {
+    overCaps.push(`RULE>${KIT_TOKEN_CAPS.alwaysOnRule}`);
+  }
+  const overSuffix = overCaps.length ? ` [OVER CAP: ${overCaps.join(', ')}]` : '';
 
   let lessonsSummary = 'missing';
   if (kitDir) {
@@ -167,7 +212,9 @@ export function readKitBudget(cwd) {
     }
   }
 
-  return `core ${coreFiles}f/${coreLines}L (~${coreTokens} tok) | lessons ${lessonsSummary}`;
+  const maxPart = coreFiles > 0 ? `, max ${maxFileTag}:${maxFileTokens}/${KIT_TOKEN_CAPS.coreMaxFile}` : '';
+  const rulePart = ruleTokens !== null ? ` | rule ~${ruleTokens}/${KIT_TOKEN_CAPS.alwaysOnRule} tok` : '';
+  return `core ${coreFiles}f/${coreLines}L (~${coreTokens}/${KIT_TOKEN_CAPS.coreTotal} tok${maxPart})${rulePart}${overSuffix} | lessons ${lessonsSummary}`;
 }
 
 function trimToBytes(text, maxBytes) {

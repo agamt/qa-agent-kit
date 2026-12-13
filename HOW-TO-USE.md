@@ -96,17 +96,17 @@ Gunakan alur ini saat merancang skenario dari PRD/UI atau mengaudit test yang su
 ### C. Authoring Test Baru (Wave-by-Wave)
 Ikuti urutan berikut agar test baru bebas dari *state pollution* dan *false pass*:
 
-1. **Patch berurutan:** Mulai dari test harness/seed/mock + contract test, lanjut ke selector terverifikasi + Page Object/Fixtures, lalu buat spec (`*.spec.ts`) atau `.feature` + Steps.
-2. **Uji terisolasi dulu:** Pastikan 1 spec atau scenario baru berjalan hijau secara terisolasi (termasuk *Conditional Can-Fail Check* untuk assertion baru) sebelum menyentuh folder gate.
-3. **Jalankan nearest affected gate:** Jalankan folder atau profile terdekat hanya setelah pengujian terisolasi hijau.
-4. **Tutup Wave:** Jalankan `02-qa-release-check.md`, catat maksimal 1 lesson baru jika ada, lalu jalankan `session-handoff`.
+1. **Tulis kontrak skenario dulu (*Spec-Before-Code*):** Buat `scenarios/<domain>-<feature>.md` dari `templates/scenario-spec.md` (pisahkan `Priority P0–P3` dari `Risk Severity S1–S4`, catat `Discovery Evidence` dari source/`_map.json`, dan tandai `[UNEXPLORED]` bila ada), lalu tawarkan `/qa-grill <domain>-<feature>` (Mode 1) sebelum menyentuh kode test.
+2. **Patch berurutan:** Mulai dari test harness/seed/mock + `@api` contract test, lanjut ke selector terverifikasi + Page Object/Fixtures, lalu buat spec (`*.spec.ts`) atau `.feature` + Steps dengan Scenario ID identik.
+3. **Uji terisolasi dulu:** Pastikan 1 spec atau scenario baru berjalan hijau secara terisolasi (termasuk *Conditional Can-Fail Check* untuk assertion baru) sebelum menyentuh folder gate.
+4. **Jalankan nearest affected gate & tutup Wave:** Jalankan folder/profile terdekat, tuntaskan `02-qa-release-check.md` (termasuk `run-qa-checks.mjs --check-forbidden --check-traceability`), catat maksimal 1 lesson baru jika ada, lalu jalankan `session-handoff`.
 
 ### D. Mempelajari Halaman Baru & Cek Perubahan Otomatis (`07-script-first-browser-runner.md`)
 Gunakan alur ini saat ingin AI memahami halaman aplikasi (misalnya halaman Report, Form, atau Modal), mengecek tombol yang macet, atau membandingkan kondisi halaman sebelum dan sesudah perubahan. **Kamu cukup beri perintah bahasa biasa (lihat §7)** — AI yang mengatur proses di balik layar secara bertahap:
 
 - **Level 1 — Peta Halaman Ringkas (`_map.json`, Otomatis):** AI memindai halaman sekali jalan dan hanya membaca ringkasan terpentingnya (tombol/form, popup/toast, header + 1 contoh baris tabel, pagination, daftar API, dan error). Jauh lebih hemat token dibanding membaca halaman mentah.
 - **Cek Perubahan Otomatis (`_delta.json` / `--diff`):** Jika kamu ingin membandingkan kondisi sebelum dan sesudah klik filter (atau membandingkan versi kemarin vs hari ini), skrip lokal yang menghitung selisihnya. AI langsung melaporkan apakah hanya angkanya yang berubah (**data**) atau ada tombol/kolom/API yang rusak (**struktur**).
-- **Level 2 & Level 3 (Otomatis saat kasus rumit):** Jika ada area yang terlalu padat atau tombol macet setelah 1 kali perbaikan, AI mempersempit area pemeriksaan ke bagian tertentu (Level 2) atau berhenti untuk masuk mode pemeriksaan langsung atas izinmu (Level 3).
+- **Level 2 & Level 3 (Otomatis saat kasus rumit & multi-step wizard):** Jika ada area yang terlalu padat, tombol macet setelah 1 kali perbaikan, atau alur berbentuk *multi-step wizard* (mis. Cart -> Checkout), AI otomatis memakai **Level 2 `--flow`** (`dumpMap` per langkah dengan batas mutasi aman, serta auto-dump `_failure.map.json` bila ada langkah yang gagal) atau berhenti untuk masuk mode pemeriksaan langsung atas izinmu (Level 3).
 
 ### E. Kontrak 1-to-1 & `/qa-grill` Lintas-Sesi (`09-qa-grill.md`)
 Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS diaudit independen oleh model berbeda:
@@ -152,9 +152,9 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
 - **Audit Coverage (Standalone Neon):**
   > "Lakukan 5-Layer Coverage Gap Audit untuk modul [nama modul] menggunakan `qa-planning-and-audit`, urutkan temuan berdasarkan S1–S4."
 - **Authoring 1 Wave (Orchestrator):**
-  > "Kerjakan authoring Wave [N] untuk skenario [daftar skenario]. Ikuti Pre-Code Contract, verifikasi 1 spec terisolasi dulu sebelum folder gate, dan akhiri dengan qa-release-check."
+  > "Kerjakan authoring Wave [N] untuk fitur [<domain>-<feature>]. Buat kontrak `scenarios/<domain>-<feature>.md` dulu (pisahkan `P0–P3` & `S1–S4`, sertakan `Discovery Evidence`) sebelum menulis kode test, verifikasi 1 spec terisolasi dulu sebelum folder gate, dan akhiri dengan `run-qa-checks.mjs --check-forbidden --check-traceability` serta qa-release-check."
 - **Pelajari Halaman Baru & Usulkan Skenario (Ramah Non-Teknis):**
-  > "Pelajari halaman `[URL halaman, mis. halaman Report]` menggunakan `capture-flow.mjs` (cukup baca `_map.json`). Jelaskan tombol, tabel, dan API yang dipakai dalam bahasa biasa, lalu usulkan daftar skenario tesnya."
+  > "Pelajari halaman/alur `[URL halaman, mis. Checkout atau Report]` menggunakan `capture-flow.mjs` (`--discover`, lalu lanjutkan `--flow` untuk multi-step wizard sesuai batas mutasi). Jelaskan tombol, tabel, dan API dalam bahasa biasa, tandai langkah yang belum terjangkau sebagai `[UNEXPLORED]`, pisahkan `P0–P3` dari `S1–S4`, lalu tuliskan kontrak skenarionya ke `scenarios/<domain>-<feature>.md`."
 - **Cek Perubahan Halaman / Bandingkan Versi (`--diff`):**
   > "Bandingkan peta halaman `[URL halaman]` hari ini dengan peta sebelumnya menggunakan `capture-flow.mjs --diff`. Beri tahu saya dalam bahasa awam apakah hanya data yang berubah atau ada kolom tabel, tombol, atau API yang rusak."
 - **Scenario Grill / Cross-Model Audit (`/qa-grill`):**

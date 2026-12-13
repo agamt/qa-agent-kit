@@ -19,6 +19,7 @@ For `Senior Rigor Track` (`P0/P1`, `S1/S2`, new core scenarios, major refactors 
 - **1-to-1 Mirroring:** `scenarios/<domain>-<feature>.md` (from `../templates/scenario-spec.md` with mandatory `Requirement / Contract Ref`) <-> `tests/<layer>/<domain>-<feature>.<ext>` (or `src/features/<layer>/<domain>-<feature>.feature`).
 - **Identical Scenario IDs:** Use the exact same ID (`CHK-01`, `AUTH-01`) in both spec and test titles so `run-qa-checks.mjs --check-traceability` and `/qa-grill` (`09`) verify parity deterministically.
 - **1 File, 2 Layers:** Top = 1 plain-language Mermaid diagram (8–12 nodes max); bottom = text blocks per ID (`Tags`, `Data & Isolation`, `Steps`, `Expected`).
+- **Spec-Before-Code Gate (Non-Negotiable):** Draft `scenarios/<domain>-<feature>.md` (with separate `Priority` & `Risk Severity`, `Testability / Discovery`, and `Discovery Evidence`) and offer `/qa-grill <domain>-<feature>` (Mode 1) **before** creating or editing any `tests/<layer>/<domain>-<feature>.*` or `.feature` file.
 
 ## 1. 5-Layer Coverage Gap Audit Matrix
 
@@ -39,7 +40,9 @@ Audit any feature or suite systematically across five layers:
      3. *Row-Level SSOT & Cross-Column Mutual Exclusivity:* Query by unique key; assert exact identity, derived formulas, status, parent-child inheritance, and **cross-column mutual exclusivity** (populated target columns AND empty/placeholder opposite columns).
      4. *Detail Modal/Drawer Parity & Ops Actions:* Assert detail key-value rows match the selected table row (not visibility alone), plus nested tabs and operational actions (confirm/restock, return, cancel, reprocess).
      5. *Exported CSV/Excel Parity:* Parse downloaded file; verify backend headers and filtered row alignment while accounting for legitimate UI-vs-export formats (`"-"` vs `""`, brand timezone vs UTC).
-   - **End-User Journeys:** Menu navigation (avoid deep URLs unless testing query params), consent/banner guards, scroll-before-interaction, form validation, conditional banners, and cross-screen profile/history/report reflection.
+   - **End-User / Transactional Journeys (6-Point Baseline):** (1) *Terminal Completion* (menu entry, consent/scroll guards, full wizard to final confirmation/order ID — never stop at step 1); (2) *State Lifecycle* (add, qty/field update, remove to empty-state recovery); (3) *BVA & Math Parity* (`min-1, min, max, max+1` qty/amount + independent subtotal/tax/discount/total calculation); (4) *Alternate Branches* (secondary payment/shipping/tab options); (5) *Guard Flags* (out-of-stock, disabled CTA, duplicate/invalid coupon rejection, auth gate); (6) *Cross-Screen Reflection* (order history, detail/invoice parity, stock/balance delta).
+   - **Signal-to-Scenario Exhaustion (`_map.json` SSOT):** Map every `_map.json` `net[].res` guard/state field and `ui.interactive` branch/flag to a Scenario ID or log it in `Explicit Untested Risks (Dissent)`.
+     - *Micro-Example:* `_map.json` shows `net[].res: ["in_stock:bool", "discount:num"]` + `ui.interactive` payment dropdown -> **`[DO]`** cover `CHK-02` (`in_stock=false` disabled CTA), `CHK-03` (discount math), `CHK-04` (alternate payment) or log in `Dissent`; **`[DON'T]`** write only `CHK-01` happy path and ignore discovered flags.
 4. **Layer 4 — Assertion Quality & State-Isolation Hygiene:**
    - Zero-assertion steps are defects; audit soft-asserts (exit `0` with findings is never `Clean Pass`); enforce §4 atomic isolation.
 5. **Layer 5 — Test Gap vs Defect Confirmation Gate:**
@@ -99,4 +102,4 @@ Author in this order for readability, while keeping every scenario standalone an
 2. **Sort by Risk Severity:** `S1` to `S4` (`04` §4).
 3. **Concrete Repro Spec:** State **AC / Contract Ref**, **Precondition**, **Synthetic Test Data** (no PII), **Deterministic Steps**, **Evidence-Backed 4-Layer Expected Result** (citing SSOT `AC/PRD`/`DTO`/`seed`/`file:line`: *(a) UI State*, *(b) API Contract*, *(c) Persistence & Mutation Delta*, *(d) Invariant*), and (`Senior Rigor Track`) **Evidence Mapping** (`Target -> RED -> GREEN`).
    - **Independent Calculation Oracle (`Senior Rigor Track` — Financial/Balance/Report Math):** Hierarchy of Truth: `1. PRD/AC/Domain Math > 2. Independent Recalculation from Raw Seed/Source (or Pre/Post Delta) > 3. Implementation Code (schema only)`. Tag undocumented math **`TBC`** with 1 open question.
-4. **Patch in Safe Order:** Harness seeds/mocks + contract tests -> Verified selectors + Page Objects/fixtures -> Specs/features+steps -> `02-qa-release-check.md`.
+4. **Patch in Safe Order:** `scenarios/<domain>-<feature>.md` (+ offer `/qa-grill` Mode 1) -> Harness seeds/mocks + `@api` contract tests -> Verified selectors + Page Objects/fixtures -> Specs/features+steps -> `02-qa-release-check.md`.

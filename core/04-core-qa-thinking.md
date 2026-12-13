@@ -22,7 +22,8 @@ Before writing test cases or automation for any feature:
    - **Resilience & Timing Edge Cases:** Mid-transaction timeout/partial failure (no half-committed state), refresh/back-button during submit, concurrent edits (stale-version/last-write), and expired session mid-form.
    - **Cross-Screen Reflection (Two-Way):** Verify both **Create/Update reflection** and **Delete/Deactivate reversion** on every downstream consumer screen or report.
 4. **Autonomous Testability Gate:** Classify each scenario by lowest capable layer (`unit > @api > @ui`) and readiness:
-   - **`Automatable Now`** — seed, auth/role, endpoint, and selector/contract ready.
+   - **`Automatable Now`** — seed, auth/role, endpoint, and verified source/`_map.json` selector/contract ready (**forbidden** if any step is `[UNEXPLORED]`).
+   - **`Discovery Incomplete`** — contains `[UNEXPLORED]` wizard/flow steps lacking source or `_map.json`; complete `07` Level 2 `--flow` discovery before writing test code.
    - **`Needs Harness / Seed`** — blocked only by a specific missing seed, mock, or env flag (name it).
    - **`Manual / Blocked`** — unsafe or unautomatable in current env (e.g., live third-party OTP/payment without sandbox).
 
@@ -72,7 +73,7 @@ Score candidate features 1–5 across five weighted factors:
 
 ## 4. 4-Level Risk Severity Matrix (`S1–S4`: Impact x Likelihood x Blast Radius)
 
-Reserve **`S1–S4`** for Risk/Defect Severity (never mix with `P0–P3`). Blast Radius: **Wide** (`>= 3` consumers), **Cross-Screen** (`1–2`), **Isolated** (`0`).
+Reserve **`S1–S4`** for Risk/Defect Severity (never mix with `P0–P3`). Every test plan, wave table, and scenario spec must expose **separate** `Priority (P0–P3)` and `Risk Severity (S1–S4)` columns/fields — e.g., `| CHK-01 | P0 (@smoke) | S1 (Payment) | Discovery Incomplete ([UNEXPLORED: step 3]) |`. Blast Radius: **Wide** (`>= 3` consumers), **Cross-Screen** (`1–2`), **Isolated** (`0`).
 
 | Severity | Impact x Likelihood | Typical Blast Radius & Triggers | Action Timing |
 |---|---|---|---|

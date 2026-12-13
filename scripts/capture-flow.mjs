@@ -747,9 +747,86 @@ async function handleInlineAuthIfNeeded(page, context, auth, headed) {
   }
 }
 
+function readQuotedArg(str, startIdx = 0) {
+  let i = startIdx;
+  while (i < str.length && /\s/.test(str[i])) i++;
+  const quote = str[i];
+  if (quote !== "'" && quote !== '"') return null;
+  i++;
+  let value = '';
+  while (i < str.length) {
+    const ch = str[i];
+    if (ch === '\\' && i + 1 < str.length) {
+      value += str[i + 1];
+      i += 2;
+      continue;
+    }
+    if (ch === quote) {
+      return { value, nextIdx: i + 1 };
+    }
+    value += ch;
+    i++;
+  }
+  return null;
+}
+
+function parsePlaywrightLocatorExpr(rawSelector) {
+  const raw = String(rawSelector ?? '').trim();
+  if (!raw) return { method: 'locator', arg: '' };
+
+  const stripped = raw.startsWith('page.') ? raw.slice(5).trim() : raw;
+
+  const locCall = /^locator\s*\(([\s\S]*)\)$/.exec(stripped);
+  if (locCall) {
+    const inner = locCall[1].trim();
+    const first = readQuotedArg(inner, 0);
+    if (first && inner.slice(first.nextIdx).trim() === '') {
+      return { method: 'locator', arg: first.value };
+    }
+  }
+
+  const m = /^(getByRole|getByLabel|getByPlaceholder|getByText|getByTestId|getByTitle|getByAltText)\s*\(([\s\S]*)\)$/.exec(
+    stripped,
+  );
+  if (!m) return { method: 'locator', arg: raw };
+
+  const method = m[1];
+  const inner = m[2].trim();
+  const first = readQuotedArg(inner, 0);
+  if (!first) return { method: 'locator', arg: raw };
+
+  const rest = inner.slice(first.nextIdx).trim();
+  if (!rest) return { method, arg: first.value };
+  if (!rest.startsWith(',') || method === 'getByTestId') return { method: 'locator', arg: raw };
+
+  const optStr = rest.slice(1).trim();
+  if (!optStr.startsWith('{') || !optStr.endsWith('}')) return { method: 'locator', arg: raw };
+
+  const options = {};
+  const exactMatch = /\bexact\s*:\s*(true|false)\b/.exec(optStr);
+  if (exactMatch) options.exact = exactMatch[1] === 'true';
+
+  const nameKeyMatch = /\bname\s*:\s*/.exec(optStr);
+  if (nameKeyMatch) {
+    const nameParsed = readQuotedArg(optStr, nameKeyMatch.index + nameKeyMatch[0].length);
+    if (!nameParsed) return { method: 'locator', arg: raw };
+    options.name = nameParsed.value;
+  }
+
+  return Object.keys(options).length > 0 ? { method, arg: first.value, options } : { method, arg: first.value };
+}
+
+function resolvePlaywrightLocator(page, rawSelector) {
+  const parsed = parsePlaywrightLocatorExpr(rawSelector);
+  if (parsed.method === 'locator' || typeof page[parsed.method] !== 'function') {
+    return page.locator(parsed.arg);
+  }
+  return parsed.options ? page[parsed.method](parsed.arg, parsed.options) : page[parsed.method](parsed.arg);
+}
+
 async function resolveScopeLocator(page, within) {
   if (within) {
-    const loc = page.locator(within).first();
+    const loc = resolvePlaywrightLocator(page, within).first();
     if ((await loc.count()) > 0) return loc;
   }
   const main = page.locator('main').first();
@@ -803,6 +880,7 @@ async function buildKnowledgeMap(page, opts) {
             .slice(0, max);
 
         const escQuote = (str) => String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const buildIdLoc = (id) => (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(id) ? `#${id}` : `[id='${escQuote(id)}']`);
 
         const getLabelText = (el) => {
           const labelledBy = el.getAttribute('aria-labelledby');
@@ -888,7 +966,7 @@ async function buildKnowledgeMap(page, opts) {
                 : 'data-cy';
             return `[${attr}='${escQuote(testId)}']`;
           }
-          if (el.id) return `#${el.id}`;
+          if (el.id) return buildIdLoc(el.id);
           const role = el.getAttribute('role');
           const ariaLabel = clean(el.getAttribute('aria-label'), 50);
           if (role && ariaLabel) return `[role='${role}'][aria-label='${escQuote(ariaLabel)}']`;
@@ -917,7 +995,7 @@ async function buildKnowledgeMap(page, opts) {
           if (role && name) {
             return `getByRole('${role}', { name: '${escQuote(name)}' })`;
           }
-          if (el.id) return `#${el.id}`;
+          if (el.id) return buildIdLoc(el.id);
           const nameAttr = el.getAttribute('name');
           if (nameAttr) return `${tag}[name='${escQuote(nameAttr)}']`;
           return tag;
@@ -1356,7 +1434,7 @@ async function buildCompactSnapshot(page, within) {
 }
 
 async function runProbe(page, selector, extraPopupSelectors = []) {
-  const loc = page.locator(selector);
+  const loc = resolvePlaywrightLocator(page, selector);
   const count = await loc.count();
   const first = loc.first();
   const visible = count > 0 ? await first.isVisible().catch(() => false) : false;
@@ -1454,7 +1532,7 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
   }
 
   const getLoc = (sel) => {
-    const base = page.locator(sel);
+    const base = resolvePlaywrightLocator(page, sel);
     return typeof step.nth === 'number' ? base.nth(step.nth) : base.first();
   };
 
@@ -1651,7 +1729,7 @@ async function executeStep(page, context, step, runDir, defaultTimeout, flow, he
     }
     case 'screenshot': {
       const outPath = path.join(runDir, step.file || 'screenshot.png');
-      const mask = Array.isArray(step.mask) ? step.mask.map((s) => page.locator(s)) : [];
+      const mask = Array.isArray(step.mask) ? step.mask.map((s) => resolvePlaywrightLocator(page, s)) : [];
       if (step.within) {
         await getLoc(step.within).screenshot({ path: outPath, mask, timeout });
       } else {
@@ -1896,6 +1974,20 @@ async function main() {
         if (step.selector) {
           failedStep.probe = await runProbe(page, step.selector, step.extraPopupSelectors).catch(() => null);
         }
+        await flushPendingNetReads(pendingNetReads);
+        const failMap = await buildKnowledgeMap(page, {
+          within: step.within,
+          viewport,
+          netMap,
+          networkFailures,
+          consoleErrors,
+          shouldRedact,
+          extraRedact,
+        }).catch(() => null);
+        if (failMap) {
+          fs.writeFileSync(path.join(runDir, '_failure.map.json'), JSON.stringify(failMap, null, 2) + '\n', 'utf8');
+          failedStep.failureMap = '_failure.map.json';
+        }
         fs.writeFileSync(
           path.join(runDir, '_failure-probe.json'),
           JSON.stringify(failedStep, null, 2) + '\n',
@@ -1987,6 +2079,8 @@ export {
   computeMapDelta,
   computeLineDiffCounts,
   buildKnowledgeMap,
+  parsePlaywrightLocatorExpr,
+  resolvePlaywrightLocator,
 };
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);

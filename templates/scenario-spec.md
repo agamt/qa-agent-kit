@@ -7,10 +7,13 @@
 | Field | Value |
 |---|---|
 | **Domain / Feature** | `<domain>-<feature>` (e.g., `checkout-cart`) |
-| **Requirement / Contract Ref** | `<Ticket / PRD / OpenAPI endpoint>` |
+| **Requirement / Contract Ref** | `<Ticket / PRD / OpenAPI endpoint or black-box URL>` |
 | **Mirrored Test File** | `tests/<layer>/<domain>-<feature>.<ext>` (e.g., `tests/api/checkout-cart.spec.ts`, `tests/ui/checkout-cart.spec.ts`) |
 | **Scenario ID Prefix** | `<PREFIX>` (e.g., `CHK`, `AUTH`) |
-| **Priority / Wave** | `P0 / Wave 1` *(backlog label only — not part of filename)* |
+| **Priority / Wave** | `P0 / Wave 1` *(automation priority — backlog label only, not part of filename)* |
+| **Risk Severity** | `S1 — Critical` *(S1–S4 impact x likelihood x blast radius — separate from P0–P3)* |
+| **Testability / Discovery** | `Automatable Now` \| `Discovery Incomplete` \| `Needs Harness / Seed` \| `Manual / Blocked` |
+| **Discovery Evidence** | `<FE/API source file:line or capture-flow _map.json files; list [UNEXPLORED: reason] steps if any>` |
 | **Grill Status** | `Draft` \| `Mode 1 Grilled` \| `Mode 2 Audited` |
 
 ---

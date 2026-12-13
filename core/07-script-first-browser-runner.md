@@ -32,10 +32,16 @@ Run `node qa-agent-kit/scripts/capture-flow.mjs --help` for optional flags (`--w
 - **In-Flow Delta:** Set `"compareTo": "_01-before.map.json"` on `dumpMap` to emit `_delta.json` (`drift: "none" | "data" | "structure"`).
 - **Cross-Run Diff (No Browser):** `node qa-agent-kit/scripts/capture-flow.mjs --diff "<baseline-map.json>" "<current-map.json>"` separates **data drift** from **structure drift**.
 
-### Level 2 — Scoped Capture & Batch Flow
-Escalate when `meta.truncated: true` or a specific container/interaction needs verification:
+### Level 2 — Scoped Capture, Multi-Step Wizards & Batch Flow
+Escalate whenever `meta.truncated: true`, a specific container/interaction needs verification, or a journey spans a **dynamic multi-step wizard / stateful flow** (cart -> auth -> address -> payment, multi-tab forms, chained modals):
 - Scoped: `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>" --within "[role='dialog']" --include-raw`
-- Batch flow: `node qa-agent-kit/scripts/capture-flow.mjs --flow "<flow.json>"` (generate starter via `--init-flow <flow.json>`).
+- Batch flow: `node qa-agent-kit/scripts/capture-flow.mjs --flow "<flow.json>"` (starter: `--init-flow <flow.json>`; `selector` accepts `_map.json` `loc` strings directly, e.g., `getByRole`/`getByLabel`/`getByPlaceholder`; step failures auto-dump `_failure.map.json` + `_failure-probe.json`).
+- **Wizard Mutation Guard (`00` §1.7, §6 C4):** Automate form progression and step transitions with `dumpMap` per step (`_01-cart.map.json` -> `_02-shipping.map.json`); execute final mutating submit **only** when `TARGET_ENV=local` or `ALLOW_MUTATION=true` — otherwise stop right before final submit and tag post-submit `[UNEXPLORED: mutation-gated]`.
+- **Micro-Example (`flow.json` steps using `_map.json` `loc`):**
+  ```json
+  { "action": "click", "selector": "getByRole('button', { name: 'Proceed to checkout' })", "waitForResponse": "/api/cart" },
+  { "action": "dumpMap", "file": "_02-auth-step.map.json", "compareTo": "_01-cart.map.json" }
+  ```
 
 ### Level 3 — Fast-Forward to Live Inspection (Opt-In, Non-Daemon)
 Escalate **only** when: (1) 1x retry (§5) fails (`NO_CHANGE`), (2) target is non-DOM/complex (canvas, drag-drop, cross-origin iframe), or (3) user asks for live debugging.
@@ -62,6 +68,7 @@ Run `--init-flow <path>` or `--help` for the full starter JSON and action list. 
 1. **Behavior Verification (`before` vs `after`):** Capture `_01-before.map.json`, run the real trigger (`pressKeys`, Enter, or Apply), capture `_02-after.map.json` with `compareTo`, and inspect `_delta.json` (`drift`, `ui.tables`, `net`, `ui.feedback`). Never treat `Refresh`/`Reset` as `Apply Filter`.
 2. **Custom `<div>` Dropdowns (MUI, React-Select, Radix):** Click container -> wait for portal menu/listbox `visible` -> click option scoped inside open menu -> verify dependent UI via `dumpMap` delta.
 3. **Hard Cap — Max 1x Mechanism-Correcting Retry:** On first failure or `NO_CHANGE`, stop raising waits blindly. Diagnose `_map.json` (`err`, `ui.feedback`), `_failure-probe.json`, or Level 2 `probe`/`dumpHtml`, retry **at most 1x** with a proven mechanism change (`trusted: true`, `pressKeys: true`, parent wrapper), then stop and report or escalate to Level 3.
+4. **Discovery Completeness Gate (*No `_map.json`, No Claim*):** Never invent selectors, API schemas, or `Automatable Now` status for any page or wizard step lacking `_map.json` (or local FE component source). Explicitly label unmapped steps `[UNEXPLORED: <exact reason>]`.
 
 ## 6. New-Project Runner Onboarding Checklist (5 Questions)
 

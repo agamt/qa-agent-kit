@@ -39,7 +39,7 @@ Pick the mode automatically from the workspace state (or the user's explicit req
 ### 3.1 Read-Only Intake
 1. Read `scenarios/<domain>-<feature>.md`.
 2. Scan `../adapter/project-lessons.md` (`Missed-Case` and runtime pitfalls) if present.
-3. Check referenced requirements, DTOs, or UI/API source files when available to verify facts before asking.
+3. Check referenced requirements, DTOs, `_map.json` discovery maps, or UI/API source files when available to verify facts before asking.
 
 ### 3.2 Grilling Checklist
 Challenge the scenario spec across five areas:
@@ -47,7 +47,7 @@ Challenge the scenario spec across five areas:
 2. **Parallel Data Isolation (`06` §4):** Does each scenario clearly specify Shared-Seed Read, Unique Dynamic Create (`<TEST_RUN_ID>`), or Self-Provisioned Mutate + teardown?
 3. **Flakiness Risks (`00` §6 C5):** Are there hidden timing assumptions, shared mutable records, unverified selectors, or order-dependent steps?
 4. **Hidden Business Assumptions:** Are expected values derived independently (not guessed), and are ambiguous rules flagged as `TBC`?
-5. **1-to-1 Contract & Tags (`06` §0.1, `00` §6 C1):** Does the filename follow `<domain>-<feature>.md`, does the Mermaid diagram stay within 8–12 nodes, and does every ID carry 1 tier tag + 1 layer tag + `@positive`/`@negative`?
+5. **1-to-1 Contract, Discovery Gate & Signal Exhaustion (`06` §0.1/§1, `07` §5):** Does `<domain>-<feature>.md` separate `Priority (P0–P3)` from `Risk Severity (S1–S4)`, cite real `Discovery Evidence` (blocking `Automatable Now` if any step is `[UNEXPLORED]`), map every `_map.json` `net[].res` guard & `ui.interactive` branch to a Scenario ID or `Dissent`, keep Mermaid <= 8–12 nodes, and tag every ID (`1 tier + 1 layer + @positive/@negative`)?
 
 ### 3.3 Mode 1 Output
 - Group numbered questions by Scenario ID (`<PREFIX>-01`, etc.) or `General / Missing Scenario`.

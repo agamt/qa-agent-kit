@@ -185,29 +185,64 @@ function stripCommentLines(text, isFeature) {
     .join('\n');
 }
 
+function isExecutableSpecOrFeature(relPath) {
+  const base = path.posix.basename(relPath.replace(/\\/g, '/'));
+  return (
+    /\.(?:spec|test)\.[^.]+$/i.test(base) ||
+    /\.feature$/i.test(base) ||
+    /^test_.*\.py$/i.test(base) ||
+    /_test\.(?:py|go)$/i.test(base) ||
+    /Test\.(?:java|kt|cs)$/i.test(base)
+  );
+}
+
 export function scanTraceability(rootDir) {
-  const scenariosDir = path.join(rootDir, 'scenarios');
-  if (!fs.existsSync(scenariosDir)) {
-    return { skipped: true, reason: 'no scenarios/ directory', hits: [] };
-  }
-
-  const mdFiles = fs
-    .readdirSync(scenariosDir, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.md') && e.name.toLowerCase() !== 'readme.md')
-    .map((e) => path.join(scenariosDir, e.name));
-
-  if (mdFiles.length === 0) {
-    return { skipped: true, reason: 'no scenarios/*.md files', hits: [] };
+  const rootWaveHits = [];
+  try {
+    for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+      if (entry.isFile() && /^wave\d*[-_].*(?:plan|scenario|spec|test).*\.md$/i.test(entry.name)) {
+        rootWaveHits.push(
+          `${entry.name}:1: forbidden root wave* batch plan/spec file (write 1-to-1 scenarios/<domain>-<feature>.md instead)`,
+        );
+      }
+    }
+  } catch {
+    // ignore unreadable rootDir
   }
 
   const testFiles = walkTestFiles(rootDir);
-  const hits = [];
+  const specFiles = testFiles.filter((f) => isExecutableSpecOrFeature(f.rel));
+  const scenariosDir = path.join(rootDir, 'scenarios');
+  const mdFiles = fs.existsSync(scenariosDir)
+    ? fs
+        .readdirSync(scenariosDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.md') && e.name.toLowerCase() !== 'readme.md')
+        .map((e) => path.join(scenariosDir, e.name))
+    : [];
+
+  if (mdFiles.length === 0) {
+    if (specFiles.length === 0 && rootWaveHits.length === 0) {
+      return { skipped: true, reason: 'no scenarios/ or test specs yet', hits: [] };
+    }
+    const missingHits = [...rootWaveHits];
+    if (specFiles.length > 0) {
+      missingHits.push(
+        `scenarios/:1: missing scenarios/<domain>-<feature>.md contract for ${specFiles.length} test/feature file(s) (Spec-Before-Code Gate)`,
+      );
+    }
+    return { skipped: false, checkedFiles: 0, hits: missingHits };
+  }
+
+  const hits = [...rootWaveHits];
 
   for (const mdPath of mdFiles) {
     const baseMd = path.basename(mdPath);
     const stem = path.basename(mdPath, '.md');
     const relMd = path.relative(rootDir, mdPath).replace(/\\/g, '/');
-    const lines = fs.readFileSync(mdPath, 'utf8').split(/\r?\n/);
+    const rawMd = fs.readFileSync(mdPath, 'utf8');
+    const lines = rawMd.split(/\r?\n/);
+    const hasRealUnexplored = /\[UNEXPLORED\b/i.test(rawMd.replace(/<[^>]*\[UNEXPLORED[^>]*>/gi, ''));
+    let automatableLine = 0;
 
     if (/^wave\d*[-_]/i.test(baseMd)) {
       hits.push(`${relMd}:1: forbidden wave* batch filename (use <domain>-<feature>.md)`);
@@ -229,6 +264,24 @@ export function scanTraceability(rootDir) {
           hits.push(`${relMd}:${idx + 1}: missing Requirement / Contract Ref value`);
         }
       }
+      if (/\|\s*\*\*Risk Severity\*\*\s*\|/i.test(line)) {
+        const valCell = (line.split('|')[2] || '').trim().replace(/^`+|`+$/g, '').trim();
+        if (!valCell || /<[^>]+>/i.test(valCell) || !/\bS[1-4]\b/.test(valCell)) {
+          hits.push(`${relMd}:${idx + 1}: missing or invalid Risk Severity (expected S1–S4 separate from P0–P3)`);
+        }
+      }
+      if (/\|\s*\*\*Discovery Evidence\*\*\s*\|/i.test(line)) {
+        const valCell = (line.split('|')[2] || '').trim().replace(/^`+|`+$/g, '').trim();
+        if (!valCell || /^(?:-|n\/a|tbd|todo)$/i.test(valCell) || /<[^>]+>/i.test(valCell)) {
+          hits.push(`${relMd}:${idx + 1}: missing Discovery Evidence (_map.json or source file:line)`);
+        }
+      }
+      if (/\|\s*\*\*Testability\s*\/\s*Discovery(?:\s+Status)?\*\*\s*\|/i.test(line)) {
+        const valCell = (line.split('|')[2] || '').trim();
+        if (/\bAutomatable Now\b/i.test(valCell) && !/\|.*Automatable Now.*\|.*Discovery Incomplete/i.test(valCell)) {
+          automatableLine = idx + 1;
+        }
+      }
       const idMatch = /^###\s+`?([A-Z][A-Z0-9]{1,11}-\d{2,4})`?\s*:/.exec(line.trim());
       if (idMatch) {
         const id = idMatch[1];
@@ -237,6 +290,12 @@ export function scanTraceability(rootDir) {
           hits.push(`${relMd}:${idx + 1}: unimplemented Scenario ID ${id} (not found in mirrored ${stem}.* test/feature files)`);
         }
       }
+    }
+
+    if (automatableLine > 0 && hasRealUnexplored) {
+      hits.push(
+        `${relMd}:${automatableLine}: Automatable Now is forbidden while [UNEXPLORED] steps remain (use Discovery Incomplete)`,
+      );
     }
   }
 

@@ -19,7 +19,10 @@ import {
   normalizeApiPath,
   computeMapDelta,
   enforceMapBudget,
+  parsePlaywrightLocatorExpr,
+  resolvePlaywrightLocator,
 } from '../capture-flow.mjs';
+import { KIT_TOKEN_CAPS, readKitBudget } from '../qa-snapshot.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PARSER_PATH = path.resolve(__dirname, '../parse-playwright-json.mjs');
@@ -469,6 +472,125 @@ test('run-qa-checks: catches fixme/@wip, blocks qa-kit-allow on .only, rejects w
     assert.ok(tr.hits.some((h) => /CHK-02/.test(h)));
     assert.ok(tr.hits.some((h) => /forbidden wave\* batch filename/.test(h)));
     assert.ok(tr.hits.some((h) => /missing mirrored 1-to-1/.test(h)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('capture-flow: parsePlaywrightLocatorExpr & resolvePlaywrightLocator resolve _map.json loc strings and CSS fallbacks', () => {
+  assert.deepEqual(parsePlaywrightLocatorExpr("getByRole('button', { name: 'Proceed (Step 2)' })"), {
+    method: 'getByRole',
+    arg: 'button',
+    options: { name: 'Proceed (Step 2)' },
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr('page.getByRole("button", { name: "Cardholder\'s Name", exact: true })'), {
+    method: 'getByRole',
+    arg: 'button',
+    options: { exact: true, name: "Cardholder's Name" },
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr("getByLabel('Cardholder\\'s Name')"), {
+    method: 'getByLabel',
+    arg: "Cardholder's Name",
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr("getByPlaceholder('Your email *')"), {
+    method: 'getByPlaceholder',
+    arg: 'Your email *',
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr("getByText('Sign in', { exact: true })"), {
+    method: 'getByText',
+    arg: 'Sign in',
+    options: { exact: true },
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr("getByTestId('proceed-1')"), {
+    method: 'getByTestId',
+    arg: 'proceed-1',
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr('page.locator("[data-test=\'nav-cart\']")'), {
+    method: 'locator',
+    arg: "[data-test='nav-cart']",
+  });
+  assert.deepEqual(parsePlaywrightLocatorExpr("[data-test='nav-cart']"), {
+    method: 'locator',
+    arg: "[data-test='nav-cart']",
+  });
+
+  const calls = [];
+  const mockPage = {
+    getByRole: (role, opts) => calls.push(['getByRole', role, opts]),
+    getByLabel: (text, opts) => calls.push(['getByLabel', text, opts]),
+    getByPlaceholder: (text, opts) => calls.push(['getByPlaceholder', text, opts]),
+    getByTestId: (id) => calls.push(['getByTestId', id]),
+    locator: (sel) => calls.push(['locator', sel]),
+  };
+  resolvePlaywrightLocator(mockPage, "getByRole('button', { name: 'Proceed (Step 2)' })");
+  resolvePlaywrightLocator(mockPage, "getByLabel('Email')");
+  resolvePlaywrightLocator(mockPage, "getByPlaceholder('Your email *')");
+  resolvePlaywrightLocator(mockPage, "getByTestId('proceed-1')");
+  resolvePlaywrightLocator(mockPage, "[data-test='nav-cart']");
+
+  assert.deepEqual(calls, [
+    ['getByRole', 'button', { name: 'Proceed (Step 2)' }],
+    ['getByLabel', 'Email', undefined],
+    ['getByPlaceholder', 'Your email *', undefined],
+    ['getByTestId', 'proceed-1'],
+    ['locator', "[data-test='nav-cart']"],
+  ]);
+});
+
+test('run-qa-checks: scanTraceability fails closed on specs without scenarios/, root wave* plans, and Automatable Now with [UNEXPLORED]', () => {
+  const dir = makeTmpDir('qa-checks-spec-gate-');
+  try {
+    fs.mkdirSync(path.join(dir, 'tests/ui'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tests/ui/checkout.spec.ts'), 'test("CHK-01: ok", async () => {});\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'wave1-toolshop-test-plan.md'), '# Plan\n', 'utf8');
+
+    const noScenarios = scanTraceability(dir);
+    assert.equal(noScenarios.skipped, false);
+    assert.equal(noScenarios.hits.length, 2);
+    assert.ok(noScenarios.hits.some((h) => /forbidden root wave\*/.test(h)));
+    assert.ok(noScenarios.hits.some((h) => /Spec-Before-Code Gate/.test(h)));
+
+    fs.rmSync(path.join(dir, 'wave1-toolshop-test-plan.md'));
+    fs.mkdirSync(path.join(dir, 'scenarios'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'scenarios/checkout.md'),
+      [
+        '| **Requirement / Contract Ref** | `https://example.test/checkout` |',
+        '| **Risk Severity** | `TBD` |',
+        '| **Testability / Discovery** | `Automatable Now` |',
+        '| **Discovery Evidence** | `<fill>` |',
+        '### `CHK-01`: Ok',
+        '- `[UNEXPLORED: payment step]`',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const badSpec = scanTraceability(dir);
+    assert.equal(badSpec.skipped, false);
+    assert.equal(badSpec.hits.length, 3);
+    assert.ok(badSpec.hits.some((h) => /Risk Severity/.test(h)));
+    assert.ok(badSpec.hits.some((h) => /Discovery Evidence/.test(h)));
+    assert.ok(badSpec.hits.some((h) => /Automatable Now is forbidden/.test(h)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('qa-snapshot: readKitBudget enforces Two-Tier Token Budget caps (17000 total, 2500 max-file, 850 rule)', () => {
+  assert.deepEqual(KIT_TOKEN_CAPS, { coreTotal: 17000, coreMaxFile: 2500, alwaysOnRule: 850 });
+  const workspaceRoot = path.resolve(__dirname, '../../..');
+  const liveSummary = readKitBudget(workspaceRoot);
+  assert.match(liveSummary, /\/17000 tok/);
+  assert.match(liveSummary, /\/2500\)/);
+  assert.match(liveSummary, /\/850 tok/);
+  assert.equal(/\[OVER CAP/.test(liveSummary), false);
+
+  const dir = makeTmpDir('qa-budget-over-');
+  try {
+    fs.mkdirSync(path.join(dir, 'core'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'core/99-huge.md'), 'word '.repeat(2600), 'utf8');
+    const overSummary = readKitBudget(dir);
+    assert.match(overSummary, /\[OVER CAP: 99>2500\]/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

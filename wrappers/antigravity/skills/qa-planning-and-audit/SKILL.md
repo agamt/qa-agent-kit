@@ -13,6 +13,8 @@ All rules and procedures live in the self-contained `qa-agent-kit/` directory (z
 
 > **Strict Lazy-Loading (Token Guard):** Read `qa-agent-kit/core/00-qa-principles.md` + `qa-agent-kit/adapter/project-profile.md`, then load **ONLY** the single numbered `core/` module required for the active sub-task below — **never** preload `04`, `05`, `06`, and `07` together in one turn.
 
+> **Sequential Phase Order (1 Module per Turn on New / Black-Box Work):** `(1) Adapter missing? -> core/05 (Phase 0 Stack Gate)` -> `(2) Live UI / multi-step wizard unmapped? -> core/07 (--discover then Level 2 --flow; tag [UNEXPLORED])` -> `(3) Readiness & Scoring -> core/04 (block Automatable Now on [UNEXPLORED]; separate P0–P3 & S1–S4)` -> `(4) Spec-Before-Code -> core/06 (write scenarios/<domain>-<feature>.md + offer /qa-grill Mode 1 BEFORE test code)` -> `(5) Final Gate -> core/02`.
+
 Route by task:
 
 1. **Always start with:** `qa-agent-kit/core/00-qa-principles.md`, `qa-agent-kit/adapter/project-profile.md`, and `qa-agent-kit/adapter/project-lessons.md` (especially `Missed-Case` and runtime pitfalls before designing scenarios).
