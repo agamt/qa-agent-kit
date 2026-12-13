@@ -13,20 +13,10 @@ Select from the user's request and state the mode in one line:
 
 ## Phase 1: Preflight & Token-Lean Triage
 
-1. **Verify Report Freshness:**
-   - Select the latest report by modification time (`LastWriteTime`), never by alphabetical filename sort alone.
-   - Match failure reports and soft-assert/bug reports to the exact same run timestamp/source JSON.
-   - Compare report timestamp against the latest git commit/modification of cited files. If code changed after the report, treat the report as a lead and reproduce before diagnosing.
-2. **Extract Diagnostics Text-Only:**
-   - Run the project's parser command defined in `../adapter/project-profile.md`. Never read raw large JSON reports, HTML bundles, or `.png` screenshots.
-   - Check both hard failures and soft-assert/bug findings (exit code `0` with soft-asserts is not a clean pass).
-   - Cross-check extracted hard failures and soft-assert findings against the project's known-defect tracker (defined in `../adapter/project-profile.md`) and any user-excluded known bugs; group known/tracked defects separately from new findings so high-priority new regressions stay visible.
-3. **Environment Preflight:**
-   - Verify required local servers and auth state per `../adapter/project-profile.md`.
-   - If the failure is `CAT-4` (connection refused, `401`/`403`, unexpected `/login` redirect): restart agent-owned local test servers if permitted, or report `Blocked` with exact user action required.
-4. **Detect Cascading State Pollution:**
-   - Group failures by shared entity, table, or endpoint.
-   - If Failure #1 aborted before its cleanup/revert step, diagnose and fix Failure #1 first — downstream failures on the same entity frequently clear automatically.
+1. **Verify Report Freshness:** Pick the latest report by `LastWriteTime` (never alphabetical sort), match failure and soft-assert reports to the same timestamp, and reproduce first if cited files changed after the report.
+2. **Extract Diagnostics Text-Only:** Run the parser in `../adapter/project-profile.md` (never read raw JSON/HTML/PNGs). Check both hard failures and soft-asserts (exit `0` with soft-asserts is not `Clean Pass`). Group known tracked defects separately from new regressions.
+3. **Environment Preflight:** Verify local servers and auth per `../adapter/project-profile.md`. On `CAT-4` (connection refused, `401`/`403`, `/login` redirect), restart agent-owned test servers if permitted, else report `Blocked`.
+4. **Detect Cascading State Pollution:** Group failures by shared entity/table/endpoint; fix Failure #1 first if it aborted before cleanup.
 5. **Classify Using the Unified 6-Category Failure Taxonomy (`CAT-1` to `CAT-6`):**
 
 | Code | Category | Typical Symptoms | Owning Layer |
@@ -48,21 +38,20 @@ Note: A CI test that passed only on retry is a flaky finding — reproduce using
 
 ## Phase 2: Root-Cause Investigation (Read-Only)
 
-**No edits to tracked files in this phase.** Temporary read-only probe scripts are allowed and must be deleted immediately after use.
+**No edits to tracked files in this phase.** Delete any temporary read-only probe scripts immediately after use.
 
-1. **Separate Symptom from Hypothesis:** Quote exact error lines, `Expected` vs `Actual` values, and API evidence (`METHOD /path -> status`).
-2. **Targeted Source Read Only:** Open only `±30` lines around the failing stack/step location in steps, page objects, and support helpers.
-3. **Reproduce When Uncertain:** If the report is stale, labeled `CAT-6`, or suspected flaky, run the single focused scenario once. If it passes on rerun, run up to 3 times to confirm timing/state-order flakiness (never mask with retries).
+1. **Separate Symptom from Hypothesis:** Quote exact error lines, `Expected` vs `Actual`, and API evidence (`METHOD /path -> status`).
+2. **Targeted Source Read Only:** Open only `±30` lines around the failing stack/step location.
+3. **Reproduce When Uncertain:** If stale, `CAT-6`, or suspected flaky, run the single scenario once; if it passes, run up to 3x to confirm flakiness (never mask with retries).
 4. **Escalate Evidence Across Layers (`FE -> API -> Mock/Webhook -> DB -> Report`):**
-   - **Compare Fired vs Expected API:** If a neighbor's API fired instead of the expected one, suspect async layout shift or locator collision. If no API fired, suspect disabled control, client-side validation, or JS error.
-   - **Read App Source Before Changing Selectors:** Inspect frontend/widget source read-only to confirm exact classes, IDs, render guards, and success UX (alert vs modal vs redirect) before editing any locator. For live DOM diagnosis on stubborn `CAT-3B` failures, use `07-script-first-browser-runner.md` (`_map.json` Level 1 -> `probe` / scoped `dumpHtml` Level 2 — max 1x mechanism-correcting retry).
-   - **Inspect Missing Response Bodies:** When reports log status without body, run a read-only `GET` probe (prefer `GET` so in-memory seeds are not mutated) or capture `request().postData()` + response via the framework network/response listener (per adapter).
-   - **Hypothesis-First Single-Probe RCA:** When suspecting a mock/API/ORM/DB parity gap (e.g., Prismock, `$queryRaw`, webhook), run **1** focused diagnostic `GET` probe or unit-test assertion printing the exact affected row/response body to prove or falsify the hypothesis immediately, instead of reading 5–10+ source files speculatively.
-   - **Isolate Local ORM / Harness Bugs:** When a local `500` contradicts clean production service code, reproduce minimally at the mock/ORM unit-test layer before editing harness code.
-5. **Rank & Falsify Hypotheses:** Rank hypotheses by evidence strength and cheapest falsification check. Stop as soon as **one mechanism explains all observed evidence**. If 3 hypotheses are falsified without a proven cause, stop and report what was ruled out and what evidence is missing.
-6. **Apply the Defect Confirmation Gate:** If evidence points to production code, execute Section 3 of `00-qa-principles.md` (`Confirmed Defect` vs `Pending Confirmation`).
+   - **Compare Fired vs Expected API:** Wrong API = layout shift or locator collision; no API = disabled control, client validation, or JS error.
+   - **Read App Source Before Changing Selectors:** Confirm classes, render guards, and success UX read-only first; for stubborn `CAT-3B` live DOM diagnosis, use `07-script-first-browser-runner.md` (`_map.json` -> `probe`/`dumpHtml`, max 1x retry).
+   - **Inspect Missing Response Bodies:** Run 1 focused read-only `GET` probe (or network listener) to prove/falsify a mock/ORM/DB parity gap instead of reading 5–10+ files speculatively.
+   - **Isolate Local ORM / Harness Bugs:** When a local `500` contradicts clean production code, reproduce minimally at the mock/ORM unit-test layer first.
+5. **Rank & Falsify Hypotheses:** Rank by evidence strength and cheapest check; stop once **one mechanism explains all evidence**. If 3 hypotheses fail, stop and report what was ruled out and what evidence is missing.
+6. **Defect Confirmation Gate:** Execute `00-qa-principles.md` §3 (`Confirmed Defect` vs `Pending Confirmation`) when production code is implicated.
 
-*Checkpoint:* **Analyze only** stops here. **Analyze then confirm** presents the fix plan and waits for approval. For **Orchestrator** handoff (`Analyze and fix`), end Phase 2 with a compact **Plan/Triage Summary** (proven cause, target file/layer, exact isolated test command) so Phase 3 + `02-qa-release-check.md` can be executed mechanically by a lightweight Executor.
+*Checkpoint:* **Analyze only** stops here. **Analyze then confirm** awaits approval. For **Orchestrator** (`Analyze and fix`), output a compact **Plan/Triage Summary** (proven cause, target file/layer, isolated test command) for Phase 3 + `02-qa-release-check.md`.
 
 ---
 
@@ -73,7 +62,7 @@ Note: A CI test that passed only on retry is a flaky finding — reproduce using
    - Timing signal / dialog / redirect / stale expectation / step or test wiring: Test/spec file, fixture, or BDD feature/step file.
    - Local-only auth or URL parity: Support/adapter layer strictly gated by local-mode flag.
    - Missing mock / seed / raw-SQL / webhook parity: Test harness (e.g., `libs/test/` or project equivalent).
-   - `Confirmed Defect`: Zero code edits; keep assertion strict and log in project defect tracker.
+   - `Confirmed Defect`: Zero code edits; keep assertion strict, log in project defect tracker (for deferred `S2–S4` bugs in CI, apply strict expected-fail marker per `00-qa-principles.md` §3 via Human Gate).
 2. **Red Before Green (Matched to Layer):**
    - Test harness fix: add or extend a fast unit/contract test that fails before the fix.
    - Test-layer fix: the fresh failing run (or `[SOFT-ASSERT FAIL]` row) from Phase 1/2 is the red proof.
@@ -93,6 +82,3 @@ Proceed directly to `02-qa-release-check.md` once the patch is in place.
 4. **Changes Made:** Files modified per repo (1 line each: what changed and why that layer).
 5. **Verification Results:** Exact commands, exit codes, scenario counts, and timestamp-matched failure/bug report audit.
 6. **Remaining Risks / Lesson Candidate:** Any `Confirmed Defect` / `Pending Confirmation`, server restarts performed, unverified items, and (optional) 1 proposed entry for `../adapter/project-lessons.md`.
-
----
-*Consolidated from `investigate-first`, `surgical-patch`, `fix-failing-test`, `cucumber-json-failure-triage` (skill & steering — adding missing `CAT-6` definition), and `fe-widget-failure-root-cause`.*

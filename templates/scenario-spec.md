@@ -2,12 +2,13 @@
 
 > Copy this template to `scenarios/<domain>-<feature>.md` (e.g., `scenarios/checkout-cart.md`, `scenarios/auth-login.md`).
 > Never use generic batch names like `wave2-scenario-spec.md` (`wave` belongs only in backlog/roadmap notes).
-> This file mirrors `tests/<layer>/<domain>-<feature>.spec.ts` 1-to-1, using identical scenario IDs (`<PREFIX>-01`, `<PREFIX>-02`, ...).
+> This file mirrors `tests/<layer>/<domain>-<feature>.<ext>` (or `src/features/<layer>/<domain>-<feature>.feature`) 1-to-1, using identical scenario IDs (`<PREFIX>-01`, `<PREFIX>-02`, ...).
 
 | Field | Value |
 |---|---|
 | **Domain / Feature** | `<domain>-<feature>` (e.g., `checkout-cart`) |
-| **Mirrored Test File** | `tests/<layer>/<domain>-<feature>.spec.ts` |
+| **Requirement / Contract Ref** | `<Ticket / PRD / OpenAPI endpoint>` |
+| **Mirrored Test File** | `tests/<layer>/<domain>-<feature>.<ext>` (e.g., `tests/api/checkout-cart.spec.ts`, `tests/ui/checkout-cart.spec.ts`) |
 | **Scenario ID Prefix** | `<PREFIX>` (e.g., `CHK`, `AUTH`) |
 | **Priority / Wave** | `P0 / Wave 1` *(backlog label only — not part of filename)* |
 | **Grill Status** | `Draft` \| `Mode 1 Grilled` \| `Mode 2 Audited` |
@@ -45,14 +46,14 @@ Every scenario must declare 1 tier tag (`@smoke` \| `@critical` \| `@regression`
   - **UI / Response:** `<Exact visible state, message, or HTTP status + payload field>`
   - **Persistence / Effect:** `<Reload check or downstream/cross-screen reflection>`
 
-### `<PREFIX>-02`: `<Short scenario title — Negative / Guard Path>`
-- **Tags:** `@critical` `@ui` `@negative`
+### `<PREFIX>-02`: `<Short scenario title — Boundary / Rule Rejection (@api Shift-Left)>`
+- **Tags:** `@smoke` `@api` `@negative`
 - **Data & Isolation:** `<Shared-Seed Read (no mutation)>`
 - **Steps:**
-  1. `<Navigate or prepare invalid input / guard trigger>`
-  2. `<Attempt blocked action>`
+  1. `<Prepare out-of-range input (just below min or above max, e.g., qty = 0 or 100) or forbidden status change>`
+  2. `<Send API request to target endpoint>`
 - **Expected (Must Verify):**
-  - **Error / Guard:** `<Exact validation message, error dialog body, or 4xx status + error code>`
+  - **Response / Contract:** `<Exact 4xx HTTP status + error code/schema field>`
   - **Invariant:** `<State, row count, or balance remains unchanged>`
 
 ---

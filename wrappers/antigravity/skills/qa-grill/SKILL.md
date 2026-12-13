@@ -11,7 +11,7 @@ description: >-
 All rules live in the self-contained `qa-agent-kit/` directory (zero external dependencies). Read and follow `qa-agent-kit/core/09-qa-grill.md` and `qa-agent-kit/core/06-test-authoring-and-audit.md` §0.1:
 
 1. **Strictly Read-Only (Human Gate):** Never edit files, modify tests, or apply fixes during `/qa-grill` until the user answers and gives explicit permission.
-2. **Locked 1-to-1 Scope:** Operate only on the target `<domain>-<feature>` pair (`scenarios/<domain>-<feature>.md` ↔ `tests/<layer>/<domain>-<feature>.spec.ts` + directly imported POMs, `git diff`, and parsed report). Never scan the whole repo.
+2. **Locked 1-to-1 Scope:** Operate only on the target `<domain>-<feature>` pair (`scenarios/<domain>-<feature>.md` ↔ `tests/<layer>/<domain>-<feature>.<ext>` or `.feature` + directly imported POMs, `git diff`, and parsed report). Never scan the whole repo.
 3. **Facts = AI, Decisions = User:** Verify code, specs, and parsed reports on disk yourself; only ask numbered questions with a **Recommended Answer** on business rules, risk trade-offs, or audit findings.
 4. **Mode 1 (Pre-Code Scenario Grill):** Challenge negative/boundary gaps, parallel data isolation (`core/06` §4), flakiness risks, hidden assumptions, and 1-to-1 contract/tag compliance before coding.
 5. **Mode 2 (Post-Pass Cross-Model Audit):** Audit contract drift/silent skips, tautological tests, false-green/weakened assertions, `qa-agent-kit` rule violations (`core/00` §1.4, §6), and execution proof parity — report in plain non-developer language referencing exact Scenario IDs.

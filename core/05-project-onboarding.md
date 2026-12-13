@@ -12,7 +12,7 @@ Whenever entering a new project or starting a new automation workspace, run read
      - **Q2 (Framework):** Target automation framework? (`Playwright` has a bundled adapter in `../templates/adapters/playwright.md`; any other framework triggers Human Gate to author an on-demand adapter per §3).
      - **Q3 (If Playwright):** *"Untuk project Playwright baru ini, kamu mau pakai mode mana: **(1) Pure E2E Playwright (`@playwright/test` + POM/Fixtures)**, **(2) Playwright + Cucumber BDD (`.feature` + steps)**, atau **(3) Hybrid (keduanya)**?"*
    - **Existing repo:** Detect active framework/runner from manifests (`package.json`, `pom.xml`, `requirements.txt`, `build.gradle`, etc.), report findings, and confirm mode.
-   - **Seeding (All New Projects):** Copy `../templates/.env.example` to `<test-dir>/.env.example` and create `.env` if missing (never overwrite `.env`; ensure `.env`, `.auth/`, and report dirs are gitignored). Seed `../adapter/project-profile.md` + `project-lessons.md` from `../templates/`, record `Framework Adapter: qa-agent-kit/templates/adapters/<framework>.md`, and configure runner per adapter §A3–A4 & §A9.
+   - **Seeding (All New Projects):** Copy `../templates/.env.example` to `<test-dir>/.env.example` and create `.env` if missing (never overwrite `.env`; ensure `.env`, `.auth/`, and report dirs are gitignored). Seed `../adapter/project-profile.md` + `project-lessons.md` from `../templates/`, commit `adapter/project-*.md` (Zero-PII/Zero-Secret) to Git as team/CI SSOT, record `Framework Adapter: qa-agent-kit/templates/adapters/<framework>.md`, and verify wrappers with `node qa-agent-kit/scripts/sync-wrappers.mjs --check`.
    - **Universal Env Keys (`00-qa-principles.md` §6 C2):** `TARGET_ENV`, `BASE_URL`, `API_URL`, `AUTH_MODE`, `TEST_USERNAME`, `TEST_PASSWORD`, `API_TOKEN`, `ALLOW_MUTATION`, `TEST_RUN_ID`, `TIMEZONE`, `LOCALE`, `RETRIES`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`, `EVIDENCE_MODE`, `UAT_MASK_SELECTORS` (adapter-specific keys live in the adapter).
    - **If Hybrid mode is chosen:** Combine the command and convention sections from both starter templates into one `project-profile.md`, keep tracks in separate folders with separate runner configs, and run the applicable verification gate (`02-qa-release-check.md`) for every track touched by a change.
 
@@ -22,7 +22,7 @@ Whenever entering a new project or starting a new automation workspace, run read
 4. **Lock Framework Overrides:** Document any project-specific test helpers, custom assertion/reporting wrappers, or style precedence rules that override generic skill defaults.
 5. **Initialize Standardized Layer 2 Adapter Files (`../adapter/project-*.md`):** Always keep the 4 uniform adapter filenames across projects so core docs and tool wrappers never need path edits:
    - `project-profile.md` (repo boundaries, commands, overrides)
-   - `project-lessons.md` (empty rolling log using the 3 categories in `03-lessons-and-review.md`)
+   - `project-lessons.md` (empty rolling log using the 4 categories in `03-lessons-and-review.md`)
    - `project-domain-map.md` (optional — topological sequence, value chains, prioritization waves, endpoint-map wiring)
    - `project-testing-patterns.md` (optional — concrete framework/UI code patterns for this project)
 6. **Optional Live Page Discovery Setup:** Complete the 5-question onboarding checklist in `07-script-first-browser-runner.md` §6 if the project needs script-first DOM & API contract discovery (`../scripts/capture-flow.mjs --discover` -> `_map.json`).
@@ -31,50 +31,11 @@ Whenever entering a new project or starting a new automation workspace, run read
 
 ## 2. Static Endpoint-to-UI Mapping Methodology
 
-In workspaces with a backend API and one or more frontend apps, manually grepping endpoints across repos on every task wastes tokens and misses indirect calls. Where available, use an **optional per-project static mapper script** (e.g., `scripts/map-endpoints.mjs`, not bundled in `core/`) configured via `endpoint-map.config.json` to generate a 3-level catalog in `endpoint-ui-map/`:
+In workspaces with a backend API and one or more frontend apps, use an **optional per-project static mapper script** (configured via `endpoint-map.config.json`; see `../templates/endpoint-map.config.example.json` for a NestJS/React starter) to generate a 3-level catalog in `endpoint-ui-map/`:
 
-- **Level A (API <-> Frontend HTTP Client):** Matches backend route decorators/handlers (`METHOD /api/...`) to frontend HTTP calls (`axios`, `fetch`, or custom request wrappers) and multi-service base URLs.
-- **Level B (HTTP Client -> Service/Hook -> Component -> UI Entry):** Walks DI containers or ES module imports and route tables/component registries to map each endpoint to user-facing routes (`/path`) or mounted widgets.
-- **Level C (Backend Handler -> DB Tables & Testing Hazards):** Traces handlers to database tables (`tablesRead` vs `tablesWritten`) and flags local/in-memory testing hazards (`$queryRaw` / `$executeRaw`, async `queue` jobs, external webhooks).
-
-### Minimal `endpoint-map.config.json` Schema (Example: NestJS Backend + React SPA)
-
-Place next to the QA project's `package.json` (paths resolved relative to the config file):
-
-```json
-{
-  "outDir": "endpoint-ui-map",
-  "backend": {
-    "framework": "nestjs",
-    "dir": "../<backend-repo>",
-    "roots": ["apps", "libs", "src"],
-    "globalPrefix": "api",
-    "globalPrefixExclude": ["/health"],
-    "defaultVersion": null
-  },
-  "frontends": [
-    {
-      "id": "<short-id>",
-      "label": "<Display Label>",
-      "dir": "../<frontend-repo>",
-      "srcDir": "src",
-      "aliases": { "@/": "src/" },
-      "containerFile": "src/container.ts",
-      "envFiles": [".env", ".env.development"],
-      "servicesDir": "src/services",
-      "enginesDir": "src/engines",
-      "entries": {
-        "kind": "routes",
-        "pagesDir": "src/pages",
-        "routeFiles": ["src/routes/index.tsx"]
-      }
-    }
-  ]
-}
-```
-
-- Set `"containerFile": null` if the frontend uses direct ES module imports instead of a DI container.
-- Use `"entries.kind": "registry"` (with `widgetsDir` and `registryFile`) for CMS/widget-mounted frontends.
+- **Level A (API <-> Frontend HTTP Client):** Matches backend route handlers (`METHOD /api/...`) to frontend HTTP calls and multi-service base URLs.
+- **Level B (HTTP Client -> Service/Hook -> Component -> UI Entry):** Walks module imports, DI containers, and route/widget registries to map each endpoint to user-facing routes (`/path`) or mounted widgets.
+- **Level C (Backend Handler -> DB Tables & Testing Hazards):** Traces handlers to tables (`tablesRead` vs `tablesWritten`) and flags local/in-memory testing hazards (raw-SQL bypasses, async queue jobs, external webhooks).
 
 ### Generated Artifact Catalog (Read Only the File You Need)
 
@@ -99,9 +60,6 @@ Place next to the QA project's `package.json` (paths resolved relative to the co
 A framework adapter translates portable `core/` contracts into concrete syntax for one automation framework (**syntax only, never principles**). Target `<= 150` lines at `../templates/adapters/<framework>.md`.
 
 Required headings in order:
-`A1 Command Map` · `A2 Tag Syntax & Tier Selection` · `A3 Env Loading & Multi-Target Config` · `A4 Fixed Execution Profile` · `A5 Auth Strategy (Programmatic + Session Reuse)` · `A6 Data Isolation Helpers (Setup / Teardown)` · `A7 Waits, Allowed & Forbidden APIs` · `A8 Retry & Quarantine Config` · `A9 Artifact-on-Failure & Reporters` · `A10 CI Job Matrix` · `A11 Runtime / DOM Hygiene Syntax`.
+`A1 Command Map` · `A2 Tag Syntax & Tier Selection` · `A3 Env Loading & Multi-Target Config` · `A4 Fixed Execution Profile` · `A5 Auth Strategy (Programmatic + Session Reuse)` · `A6 Data Isolation Helpers (Setup / Teardown)` · `A7 Waits, Allowed & Forbidden APIs` · `A8 Retry & Quarantine Config` · `A9 Artifact-on-Failure & Reporters` · `A10 CI Job Matrix` · `A11 Runtime / DOM Hygiene Syntax` · `A12 API Layer (@api) Contract & BVA Syntax`.
 
-v0.3 bundles `playwright.md` (covering Track A `@playwright/test` and Track B Cucumber BDD). Adapters for other frameworks (Cypress, Appium, Selenium, Pytest/API, etc.) are authored on demand via Human Gate using `playwright.md` as structural reference.
-
----
-*Consolidated from `endpoint-ui-mapping` (skill & steering) and Antigravity SOP Phase 0.*
+v0.3 bundles `playwright.md` (covering Track A `@playwright/test` and Track B Cucumber BDD). Other framework adapters are authored on demand via Human Gate using `playwright.md` as structural reference.

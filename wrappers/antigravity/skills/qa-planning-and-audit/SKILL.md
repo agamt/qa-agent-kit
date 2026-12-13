@@ -9,7 +9,11 @@ description: >-
 
 # QA Planning, Onboarding & Coverage Audit (Thin Antigravity Wrapper)
 
-All rules and procedures live in the self-contained `qa-agent-kit/` directory (zero dependency on external hub or sibling repository skill folders). Route by task:
+All rules and procedures live in the self-contained `qa-agent-kit/` directory (zero dependency on external hub or sibling repository skill folders).
+
+> **Strict Lazy-Loading (Token Guard):** Read `qa-agent-kit/core/00-qa-principles.md` + `qa-agent-kit/adapter/project-profile.md`, then load **ONLY** the single numbered `core/` module required for the active sub-task below — **never** preload `04`, `05`, `06`, and `07` together in one turn.
+
+Route by task:
 
 1. **Always start with:** `qa-agent-kit/core/00-qa-principles.md`, `qa-agent-kit/adapter/project-profile.md`, and `qa-agent-kit/adapter/project-lessons.md` (especially `Missed-Case` and runtime pitfalls before designing scenarios).
 2. **Requirement/SIT Analysis, Flow Sequencing & Prioritization (`P0–P3` / Waves 1–4, Risk Severity `S1–S4`):** Execute `qa-agent-kit/core/04-core-qa-thinking.md` + `qa-agent-kit/adapter/project-domain-map.md`.

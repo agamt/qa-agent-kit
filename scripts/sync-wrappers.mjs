@@ -4,10 +4,6 @@
  *
  * SSOT: qa-agent-kit/wrappers/antigravity/
  * Target: <workspace>/.agents/ (or --target <dir>)
- *
- * Usage:
- *   node sync-wrappers.mjs           # Sync SSOT -> .agents/
- *   node sync-wrappers.mjs --check   # Verify SHA-256 parity (exit 1 on drift/missing)
  */
 
 import crypto from 'node:crypto';
@@ -18,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const WRAPPER_FILES = [
+export const WRAPPER_FILES = [
   'rules/qa-kit-core.md',
   'skills/qa-triage-gate/SKILL.md',
   'skills/qa-planning-and-audit/SKILL.md',
@@ -40,9 +36,9 @@ function parseArgs(argv) {
   return args;
 }
 
-function sha256(filePath) {
-  const buf = fs.readFileSync(filePath);
-  return crypto.createHash('sha256').update(buf).digest('hex');
+export function sha256(filePath) {
+  const normalized = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+  return crypto.createHash('sha256').update(normalized, 'utf8').digest('hex');
 }
 
 function main() {
@@ -79,8 +75,9 @@ function main() {
         console.log(`[OK] ${rel} (${srcHash.slice(0, 12)})`);
       }
     } else {
+      const normalized = fs.readFileSync(src, 'utf8').replace(/\r\n/g, '\n');
       fs.mkdirSync(path.dirname(dst), { recursive: true });
-      fs.copyFileSync(src, dst);
+      fs.writeFileSync(dst, normalized, 'utf8');
       console.log(`[SYNCED] ${rel} -> ${dst}`);
     }
   }
@@ -94,4 +91,7 @@ function main() {
   }
 }
 
-main();
+const isDirectRun = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(__filename);
+if (isDirectRun) {
+  main();
+}

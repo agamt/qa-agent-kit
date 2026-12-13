@@ -12,7 +12,7 @@ Universal, project-agnostic guardrails for Agentic QA execution. Project-specifi
 4. **Forbidden "Fixes":** None of the following count as a valid fix:
    - Weakening, loosening, or deleting an assertion;
    - Converting a hard assertion into a soft assertion to hide failures;
-   - Adding `skip` / `@ignore` / `@quarantine` or deleting a failing scenario (quarantine is permitted only via §6 C6 + Human Gate);
+   - Adding `skip` / `@ignore` / `@quarantine` or deleting a failing scenario (quarantine is permitted only via §6 C6 + Human Gate); inline `qa-kit-allow` suppressions require an explicit ticket/reason via Human Gate and are **forbidden** on `.only` / `.pause`;
    - Raising timeouts without a proven slow path, or inserting fixed time-based sleeps (the active framework adapter lists forbidden sleep APIs);
    - Force-interacting past actionability checks, swallowing errors in empty `try/catch`, or adding in-code/per-test retries to mask flakiness (runner-level CI retry is governed by §6 C6);
    - Hardcoding expected values copied from failing output instead of deriving them independently from seeds, APIs, or specs.
@@ -26,10 +26,9 @@ Universal, project-agnostic guardrails for Agentic QA execution. Project-specifi
 ## 2. Execution Depth Tier, Model Routing & Human Decision Gate
 
 - **Execution Depth Tier (Anti-Over-Engineering):**
-  - **Fast Track** *(default for small tweaks, 1-line locator/data fixes, static `P2/P3` work)*: Standard static check + focused proof + diff boundary review; **skip** Pre-Code Atomic Contract and Adversarial Review.
-  - **Senior Rigor Track** *(`P0/P1`, `S1/S2`, new core scenarios, financial/RBAC/state-machine flows, flaky-test fixes)*: Require 4-line Pre-Code Atomic Contract (`06` §0), 1-Pass Token-Lean Adversarial Self-Review (`06` §5), and Anti-Flake/Isolation proof (`02` §1). For analysis, coverage audits, or deep RCA (`CAT-1`/`CAT-6`), add a 2-line **Depth Lens** intake (skip lines that have no concrete artifact as `N/A`):
-    - **Reframe:** State one senior check the prompt did not ask for and which planned step it replaces (keep scope bounded; explain UI/business impact in plain language first, `file:line` secondary).
-    - **Outside Judge:** Name the non-model signal that proves the result is right (e.g., executed can-fail sabotage, `endpoint-ui-map/` diff, backend unit test list, PO confirmation on `Pending Confirmation` items, or human spot-check on top `S1` findings).
+  - **Mandatory Baseline (All Tracks, including `P2/P3`):** Forbidden-Fix rules (§1.4), Tautology check (`06` §5), static/forbidden scan, and diff boundary review apply to every test change so `@regression` never degrades.
+  - **Fast Track** *(1-line locator/data fixes, static `P2/P3`)*: Baseline checks + focused proof only; skip Pre-Code Contract and Sabotage check.
+  - **Senior Rigor Track** *(`P0/P1`, `S1/S2`, new core scenarios, financial/RBAC/state-machine flows, flaky-test fixes)*: Apply the unified Pre-Code & Post-Draft Rigor Gate (`06` §0, §5) including Can-Fail proof and Anti-Flake/Isolation run (`02` §1.5). For deep `CAT-1`/`CAT-6` RCA or audits, state one non-obvious **Reframe** check and one non-model **Outside Judge** signal (e.g., sabotage proof, `endpoint-ui-map/` diff, backend unit test list, or PO confirmation).
 - **Risk-Based Model Hint (Tool-Agnostic):**
   - **0-Token Local Script:** Static type/lint, dry-run/step-map, JSON failure parsing, and DOM discovery (`scripts/`).
   - **Fast / Executor Model (Low/Medium Reasoning):** Intake, selector checks, mechanical edits, boilerplate page objects/steps, and test runs under an explicit plan (avoid `High` reasoning on mechanical execution turns).
@@ -52,6 +51,7 @@ Label a failure as a **`Confirmed Defect`** only when **all three checks pass**:
 
 **Outcomes:**
 - **All 3 pass (`Confirmed Defect`):** Leave production code untouched, keep the test assertion strict, and record the defect (file, line, symptom, root cause) in the project's defect tracker defined in `../adapter/project-profile.md`.
+  - **CI Expected-Fail Lifecycle (`S2–S4` Deferred Bugs Only):** `S1` blockers must remain hard-failing release blockers. If an open `S2–S4` `Confirmed Defect` cannot be fixed in the same PR, Human Gate may annotate that test with the runner's **strict expected-failure marker** (e.g., `test.fail()` / `xfail(strict=True)`) linked to `issue:<id>` — never `.skip` and never `@quarantine`. Once the bug is fixed upstream, the unexpected pass fails CI automatically to trigger **Confirmation Testing** (removing the marker).
 - **Checks 1–2 pass, Check 3 uncertain (`Pending Confirmation`):** Do not edit production code and do not log as a `Confirmed Defect`. Write a concise `Pending Confirmation` note (symptom, repro steps, production file:line, open business question) and mark `Pending Confirmation` in the triage output.
 - **Check 1 or 2 fails:** Treat as a Test/Locator defect or Mock/Harness/Environment gap and fix in the test layer.
 
@@ -61,7 +61,7 @@ Use exactly one of these 5 labels across all QA triage, fix, audit, and verifica
 
 - **`Clean Pass`** — 0 hard failures and 0 soft-assert/bug findings on fresh proof.
 - **`Pass with Findings`** — Exit code `0`, but soft-assert or non-blocking findings exist via a legitimate project soft-assert mechanism (every finding must be classified as `Confirmed Defect`, `Pending Confirmation`, `Test/Locator Bug`, or `Mock/Harness/Env Gap`).
-- **`Fail`** — One or more hard test, contract, or static verification failures remain. When a `Confirmed Defect` causes a hard assertion to fail, the status is **`Fail`** with the finding explicitly labeled `Confirmed Defect` (the test is right and the app is broken — never skip or weaken to soft just to turn the run green).
+- **`Fail`** — One or more hard test, contract, or static verification failures remain (including global/setup crashes, `0` tests executed, or `@quarantine` governance violations). When an unannotated `Confirmed Defect` causes a hard assertion to fail, the status is **`Fail`** with the finding explicitly labeled `Confirmed Defect` (never skip or weaken to soft just to turn the run green).
 - **`Blocked`** — Environment down, auth expired, missing prerequisite, or unresolvable blocker (name the exact blocker).
 - **`Unavailable`** — Proof command could not be executed in this session (state exact reason).
 
@@ -82,6 +82,3 @@ Framework-agnostic contract. Concrete syntax lives exclusively in the active fra
 - **C5 — Determinism:** (a) Wait only on observable events/state (element state, network response, URL change, polled condition) — never fixed time. (b) Lock execution profile (viewport/device, timezone, locale) identically across local and CI; headed local debug may change visibility, never dimensions. (c) Authenticate programmatically with session reuse; test UI login only in dedicated auth specs.
 - **C6 — Retry & Quarantine Governance:** Retries are `0` locally and at most `1` at CI runner level (`RETRIES`). A test that passes only on retry is a **flaky finding** (run status is at best `Pass with Findings`, classified per §4). `@quarantine` requires the Human Gate + `issue:<id>` + `expires:<YYYY-MM-DD>` (<= 14 days). Quarantined tests are excluded from blocking gates but executed in a non-blocking CI job; expired quarantines fail the release check (`02-qa-release-check.md` §3).
 - **C7 — Observable Gate:** Failure artifacts and CI exit-code rules: `02-qa-release-check.md` §6.
-
----
-*Consolidated from `e2e-integration-patterns` (workspace boundaries & anti-shallow design), `bdd-coverage-gap-audit` §5.1 (Defect Confirmation Gate), `IDEAS-senior-qa-rigor.md` (`100x-engineer-skill` adaptation — tiered rigor & escalation), and `Self-Improving-Missed-Cases-Loop` (risk-based model hints).*

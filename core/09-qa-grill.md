@@ -20,7 +20,7 @@ flowchart LR
 1. **Strictly Read-Only:** Never edit files, change tests, update scenario specs, or run fixes during `/qa-grill`. Wait until the user answers and gives explicit permission (*Human Gate*).
 2. **Facts = AI's Job, Decisions = User's Job:** Read the scenario spec, test code, Page Objects, `git diff`, and parsed report yourself. Never ask the user about facts verifiable on disk; only ask about business rules, risk trade-offs, or scope decisions.
 3. **Structured Rounds + Recommended Answer:** Present numbered questions or findings with a concrete **Recommended Answer** on each item. Stop as soon as all assumptions and gaps are resolved — never pad extra rounds.
-4. **Locked Scope:** Audit strictly one `<domain>-<feature>` pair (`scenarios/<domain>-<feature>.md` ↔ `tests/<layer>/<domain>-<feature>.spec.ts`), never the whole repository at once.
+4. **Locked Scope:** Audit strictly one `<domain>-<feature>` pair (`scenarios/<domain>-<feature>.md` ↔ `tests/<layer>/<domain>-<feature>.<ext>` or `.feature`), never the whole repository at once.
 
 ---
 
@@ -63,15 +63,15 @@ Challenge the scenario spec across five areas:
 ### 4.1 Read-Only Disk Intake (Token-Lean)
 Read only the artifacts for `<domain>-<feature>`:
 1. `scenarios/<domain>-<feature>.md` (the contract).
-2. Mirrored test file `tests/<layer>/<domain>-<feature>.spec.ts` (or `.feature` + step definitions) and only the Page Objects/fixtures it directly imports.
+2. Mirrored test file `tests/<layer>/<domain>-<feature>.<ext>` (or `.feature` + step definitions) and only the Page Objects/fixtures it directly imports.
 3. `git diff` for those files (when available).
 4. Parsed test report via text parser (`../scripts/parse-playwright-json.mjs` or the parser in `../adapter/project-profile.md` — never raw multi-MB JSON or screenshots per `00` §1.6).
 
 ### 4.2 5-Point Audit Checklist
 1. **Contract Drift & Silent Drops:** Every Scenario ID (`<PREFIX>-NN`) in `scenarios/<domain>-<feature>.md` is implemented with matching steps and expectations. Flag any silently skipped (`skip`, `@ignore`, `@quarantine` without Human Gate), deleted, or altered scenario.
-2. **Tautological Tests:** Flag assertions that can never fail (comparing mock output to itself, `toBeDefined()` on hardcoded setup values, `.length >= 0`, or zero-assertion steps).
-3. **False Green / Weakened Assertions:** Flag surface checks (`toBeTruthy()`, container-level `toContainText`, HTTP `200` without payload/success-flag verification, missing reload/downstream persistence proof) that stay green even when the feature breaks.
-4. **`qa-agent-kit` Rule Violations:** Flag forbidden fixes (`00` §1.4: fixed sleeps, force-clicks, empty `try/catch`, per-test retries), hardcoded URLs/credentials (`00` §6 C2), missing CI-First tags (`00` §6 C1), or shared-seed mutation (`06` §4).
+2. **Tautological Tests:** Flag assertions that can never fail (comparing mock output to itself, non-null checks on hardcoded setup values, `>= 0` length checks, or zero-assertion steps).
+3. **False Green / Weakened Assertions:** Flag surface checks (bare truthy checks, loose container text match without exact field parity, HTTP `200` without payload/success-flag verification, missing reload/downstream persistence proof) that stay green even when the feature breaks.
+4. **`qa-agent-kit` Rule Violations:** Flag forbidden fixes (`00` §1.4: fixed sleeps, force-clicks, empty `catch`, per-test retries), hardcoded URLs/credentials (`00` §6 C2), missing CI-First tags (`00` §6 C1), shared-seed mutation (`06` §4), or `run-qa-checks.mjs --check-forbidden --check-traceability` failures.
 5. **Execution Proof Parity:** Verify the parsed report actually executed and passed every Scenario ID in scope with zero hidden soft-asserts or retry-only passes (`00` §4, §6 C6).
 
 ### 4.3 Mode 2 Output (Non-Developer Friendly)
@@ -83,6 +83,3 @@ Write findings in **plain human language** so a non-developer QA or PO can make 
    - **Category:** `Silent Drop / Drift` | `Tautology` | `False Green` | `Rule Violation` | `Proof Gap`.
    - **Recommended Action:** Concrete fix or decision option.
 3. **Human Gate Closing:** Ask the user which numbered items to fix or accept. Do **not** edit any file until the user approves.
-
----
-*Adapted from Matt Pocock's `grill-me` concept (zero-dependency) for cross-session, cross-model QA verification in `qa-agent-kit`.*

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Portable Script-First Browser Exploration & Capture Runner (Zero Extra Dependencies)
+ * Portable Script-First Browser Exploration & Capture Runner (Zero Extra npm Dependencies — uses project Playwright runtime)
  *
  * Replaces click-by-click Playwright MCP loops with O(1)-turn local execution:
  *   - Level 1 Discovery (--discover <url>): _map.json (3-Layer Knowledge Map), 00-overview.png, _summary.json
@@ -9,7 +9,7 @@
  *   - Local Diffing (--diff <base-map.json> <curr-map.json>): zero-browser structure vs data drift diff
  *   - Level 3 Fast-Forward (--export-state <file>, --pause): lightweight state handoff without daemon overhead
  *
- * Resolves `playwright` from --pw-root / PW_ROOT, cwd, script dir, or sibling `playwright/` fallback.
+ * Resolves `playwright` from --pw-root / PW_ROOT, cwd, or script dir.
  */
 
 import fs from 'node:fs';
@@ -96,7 +96,13 @@ Options:
   --channel <name>              Browser channel: auto | chrome | msedge | chromium (default: chromium)
   --pw-root <dir>               Directory containing node_modules/playwright (or set PW_ROOT env var)
   --timeout <ms>                Default action timeout in ms (default: 30000)
-  --help                        Show this help message`);
+  --help                        Show this help message
+
+Flow JSON Actions (--flow / --init-flow):
+  Navigation/Wait: goto, settle, waitForSelector, waitForText, waitForURL, waitForResponse
+  Interactions:    click, type, select, check, uncheck, hover, press, scroll
+  Inspect/Capture: dumpMap (compareTo -> _delta.json), probe, dumpHtml, dumpSnapshot, screenshot (mask)
+  Explore-only:    wait, force: true (logs warning; never copy into test suites)`);
 }
 
 function parseArgs(argv) {
@@ -150,7 +156,6 @@ function loadPlaywright(pwRootArg) {
     process.cwd(),
     __dirname,
     path.resolve(__dirname, '../..'),
-    path.resolve(__dirname, '../../playwright'),
   ].filter(Boolean);
 
   for (const root of candidateRoots) {

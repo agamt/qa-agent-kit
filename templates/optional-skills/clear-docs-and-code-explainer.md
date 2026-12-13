@@ -1,6 +1,6 @@
-# 08 — Clear Docs & Code Explainer (Portable Core)
+# Optional Skill — Clear Docs & Code Explainer
 
-Write clear technical documentation and explain code to non-developers without jargon or AI filler. This module has zero external dependencies and never modifies `adapter/`.
+Write clear technical documentation and explain code to non-developers without jargon or AI filler. This optional module has zero external dependencies and never modifies `adapter/`.
 
 ## 1. Mode Selection
 
@@ -20,7 +20,7 @@ flowchart LR
 
 ## 2. Mode 1: Documentation (60% ASD-STE100 + 40% Humanizer + Mermaid)
 
-Use this mode for `README.md`, `core/` playbooks, onboarding guides, and RCA or bug reports.
+Use this mode for `README.md`, playbooks, onboarding guides, and RCA or bug reports.
 
 ### 2.1 Clarity Core (60% ASD-STE100)
 
@@ -37,7 +37,7 @@ Use this mode for `README.md`, `core/` playbooks, onboarding guides, and RCA or 
 
 ### 2.3 Architecture & Workflow Diagrams (Mermaid)
 
-- Add one compact Mermaid diagram (**5 to 9 nodes**) whenever you document a multi-step workflow, pipeline, or architecture in `README.md`, `core/` playbooks, or RCA/bug reports.
+- Add one compact Mermaid diagram (**5 to 9 nodes**) whenever you document a multi-step workflow, pipeline, or architecture.
 - Use `flowchart LR` or `flowchart TD` with short, quoted labels when text contains punctuation or parentheses.
 - Never place raw HTML tags inside Mermaid node labels.
 
@@ -57,26 +57,12 @@ Use this mode when a QA engineer, PM, BA, or stakeholder asks how a file, functi
    - Do **not** explain syntax line-by-line unless the user explicitly asks for a line-by-line breakdown.
 3. **1-Sentence Impact Closing:** End with exactly **one sentence** stating what breaks if someone deletes or changes this code.
 
-### 3.2 Example Pattern (Reference)
-
-```mermaid
-flowchart LR
-  I["Test Run Results"] --> P["Check Each Scenario"]
-  P --> D{"Any Failure?"}
-  D -- Yes --> O1["Flag Build as Red"]
-  D -- No --> O2["Mark Build as Green"]
-```
-
-- **Check Each Scenario:** Like a QA lead scanning every row of a sign-off sheet before release.
-- **Any Failure?:** Acts as a release gate so broken builds do not slip through.
-- **Impact:** Removing this check lets failing tests pass CI silently and ship broken behavior to users.
-
 ---
 
 ## 4. Guardrails & Final Check
 
-- **Evidence over assumption:** Always read the actual file or diff before explaining or documenting it (per `core/00-qa-principles.md`). Never guess behavior from filenames alone.
-- **Layer isolation:** Keep this playbook project-agnostic. Never hardcode project paths, credentials, or repo-specific domain rules inside `core/`.
+- **Evidence over assumption:** Always read the actual file or diff before explaining or documenting it (`../../core/00-qa-principles.md`). Never guess behavior from filenames alone.
+- **Layer isolation:** Keep this playbook project-agnostic. Never hardcode project paths, credentials, or repo-specific domain rules here.
 - **Quick self-check before replying:**
   - Mode 1: Are sentences concise, active, consistent, and free of AI clichés? Does a multi-step doc include a 5–9 node Mermaid diagram?
   - Mode 2: Does the reply start with a plain-language Mermaid diagram, explain blocks with analogies/purpose, and close with 1 impact sentence?

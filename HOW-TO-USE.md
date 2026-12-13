@@ -22,10 +22,10 @@ flowchart LR
 
 | Folder / File | Fungsi | Sifat |
 |---|---|---|
-| `core/00..09` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, audit, browser runner, panduan dokumen, dan `/qa-grill` | **Portabel** (jangan diubah per project) |
-| `adapter/project-*.md` | Profil repo, command lokal, *lessons learned*, domain map, dan pola testing khusus project aktif | **Per-Project** (gitignored secara default) |
-| `templates/` | Template starter untuk `adapter/project-profile.md`, `project-lessons.md`, `scenario-spec.md`, `test-completion-report.md` (ISTQB 2-Tier), plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
-| `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `run-qa-checks`, `capture-flow`, `sync-wrappers`) | **Portabel** |
+| `core/00..07, 09` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, audit, browser runner, dan `/qa-grill` | **Portabel** (jangan diubah per project) |
+| `adapter/project-*.md` | Profil repo, command lokal, *lessons learned*, domain map, dan pola testing khusus project aktif (Zero-PII/Secret) | **Per-Project** (di-commit ke Git sebagai SSOT tim & CI; hanya `adapter/*.local.md` yang di-gitignore) |
+| `templates/` | Template starter untuk `adapter/project-*.md`, `scenario-spec.md`, `test-completion-report.md` (ISTQB 2-Tier), `optional-skills/`, plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
+| `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `render-uat-html`, `run-qa-checks`, `capture-flow`, `sync-wrappers`, + `__tests__/`) | **Portabel** |
 | `wrappers/antigravity/` | Rule dan skill tipis (*SSOT*) yang disinkronkan ke `.agents/` | **Portabel** |
 
 ---
@@ -34,14 +34,14 @@ flowchart LR
 
 Ikuti langkah berikut saat memasang `qa-agent-kit` ke repository baru (ditandai siapa yang mengerjakan tiap langkah):
 
-1. **Salin folder kit (Anda):** Salin `core/`, `scripts/`, `templates/`, `wrappers/`, dan `.gitignore` ke root workspace baru.
+1. **Salin folder kit (Anda):** Salin `core/`, `scripts/`, `templates/`, `wrappers/`, dan `.gitignore` ke root workspace baru *(jangan ikut menyalin folder `.git` internal jika menyalin dari hasil clone `qa-agent-kit`)*.
 2. **Sinkronkan wrapper Antigravity (Anda):** Jalankan perintah berikut untuk membuat atau memperbarui `.agents/rules/` dan `.agents/skills/`:
    ```powershell
    node qa-agent-kit/scripts/sync-wrappers.mjs
    node qa-agent-kit/scripts/sync-wrappers.mjs --check
    ```
-3. **Jalankan Phase 0 Onboarding (Anda memicu -> Agent mengeksekusi):**
-   Karena direktori `adapter/` dikecualikan dari Git (`qa-agent-kit/.gitignore`), setiap pengguna yang baru melakukan `pull` atau `clone` wajib menjalankan langkah ini satu kali (lihat contoh prompt pada §7). Tidak ada skrip generator CLI terpisah — **agent akan otomatis membuat file konfigurasi** setelah Anda menjawab **Stack Gate**:
+3. **Jalankan Phase 0 Onboarding (Sekali per Project -> Commit `adapter/`):**
+   Karena `adapter/project-*.md` menjadi SSOT tim & CI di Git, langkah ini cukup dijalankan sekali saat memasang kit di project baru (anggota tim lain tinggal mengisi `.env` lokal dari `.env.example` — lihat contoh prompt pada §7). Tidak ada skrip generator CLI terpisah — **agent akan otomatis membuat file konfigurasi** setelah Anda menjawab **Stack Gate**:
    - **Discovery (Agent):** Agent memindai struktur workspace secara *read-only* (tanpa mengubah file).
    - **Stack Gate `Q1–Q3` (Agent bertanya -> Anda menjawab):** Khusus project automation baru, jawab 3 pertanyaan berurutan:
      1. **Q1 (Layers):** Tentukan layer target (`UI Web`, `API`, `Mobile`).
@@ -90,8 +90,8 @@ Gunakan alur ini saat test gagal, report merah, atau soft-assert gagal (`core/01
 Gunakan alur ini saat merancang skenario dari PRD/UI atau mengaudit test yang sudah ada (`core/04`..`06`):
 
 1. **Petakan prioritas (`04-core-qa-thinking.md`):** Pecah alur menjadi 5-Tier dependensi, tentukan prioritas `P0–P3` (Wave 1–4), dan nilai risiko `S1–S4`.
-2. **Jalankan 5-Layer Coverage Gap Audit (`06-test-authoring-and-audit.md`):** Cek celah terhadap Unit Test/DTO SSOT, Endpoint-to-UI map, kelengkapan UI (12-Point CRUD / 5-Layer Report), kualitas assertion, dan `Defect Candidate`.
-3. **Terapkan Senior Rigor Track (Khusus `P0/P1` atau `S1/S2`):** Agent wajib menulis **Depth Lens** (`Reframe` + `Outside Judge` dengan bahasa bisnis/UI terlebih dahulu), **4-line Pre-Code Contract**, dan **1-pass Adversarial Self-Check** (dibuktikan dengan pengujian `can-fail`) sebelum masuk ke `02-qa-release-check.md`.
+2. **Jalankan 5-Layer Coverage Gap Audit (`06-test-authoring-and-audit.md`):** Cek celah terhadap Unit Test/DTO SSOT, Endpoint-to-UI map, kelengkapan UI (Shift-Left `@api` + Lean `@ui` CRUD / 5-Layer Report), kualitas assertion, dan `Defect Candidate`.
+3. **Terapkan Senior Rigor Track (Khusus `P0/P1` atau `S1/S2`):** Agent wajib menulis **4-line Pre-Code Contract** dan **1-Pass Diff-Only Self-Review** (dengan bukti `Can-Fail` & `Outside Judge` dalam bahasa bisnis/UI terlebih dahulu) sebelum masuk ke `02-qa-release-check.md`.
 
 ### C. Authoring Test Baru (Wave-by-Wave)
 Ikuti urutan berikut agar test baru bebas dari *state pollution* dan *false pass*:
@@ -124,8 +124,8 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
 | Skrip | Kapan Dipakai | Contoh Penggunaan |
 |---|---|---|
 | `qa-snapshot.mjs` | Orientasi workspace saat memulai sesi (<= 1.5 KB) | `node qa-agent-kit/scripts/qa-snapshot.mjs` |
-| `parse-playwright-json.mjs` | Membaca `reports/results.json` tanpa membuka JSON mentah + ekspor laporan ISTQB/UAT HTML siap Print-to-PDF (`--html`, `--meta`, otomatis salin screenshot ke `reports/evidence/`) | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --meta reports/uat-meta.json --html reports/uat-report.html` |
-| `run-qa-checks.mjs` | Menggabungkan beberapa static check atau dry-run dalam 1 perintah | `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast "<cmd1>" "<cmd2>"` |
+| `parse-playwright-json.mjs` | Parser fail-closed untuk Playwright JSON & Cucumber JSON (exit `1` pada `Fail`, `0` test, atau `@quarantine` kadaluarsa) + ekspor HTML/PDF (`--html`, `--meta`) | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json` |
+| `run-qa-checks.mjs` | Menggabungkan static check, `--check-forbidden`, dan `--check-traceability` dalam 1 perintah | `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast --check-forbidden --check-traceability "<cmd1>"` |
 | `capture-flow.mjs` | 3-Layer Knowledge Map (`_map.json`), flow capture (`_delta.json`), local `--diff`, dan `probe` | `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"` |
 | `sync-wrappers.mjs` | Menyinkronkan wrapper ke `.agents/` dan mengecek parity SHA-256 | `node qa-agent-kit/scripts/sync-wrappers.mjs --check` |
 
@@ -192,3 +192,9 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
 - **`_map.json` (3-Layer Knowledge Map):** Peta ringkas satu halaman aplikasi yang dibuat `capture-flow.mjs` (berisi daftar tombol/form, struktur tabel/data, popup/pesan error, skema API tanpa data sensitif, dan error sistem) agar AI akurat sekaligus hemat token.
 - **`_delta.json` (*Data Drift* vs *Structure Drift*):** Ringkasan perubahan otomatis dari skrip lokal yang membedakan perubahan angka/transaksi biasa (*data drift*) dari kerusakan kolom, tombol, atau API (*structure drift*).
 - **`CI` / `PR` / `RC`:** *Continuous Integration* / *Pull Request* / *Release Candidate*.
+- **`EP / BVA`:** *Equivalence Partitioning & Boundary Value Analysis* — teknik menguji perwakilan kelompok input valid/tidak valid serta angka tepat di batas minimum/maksimum (`min-1, min, max, max+1`).
+- **`TBC`:** *To Be Confirmed* — aturan bisnis yang belum pasti dan ditandai 1 pertanyaan terbuka agar tidak ditebak AI.
+- **`Expected-Fail` (`test.fail()`):** Penanda resmi di CI untuk bug `S2–S4` terkonfirmasi yang belum sempat diperbaiki; otomatis berubah merah saat bug selesai diperbaiki developer agar QA mencabut penanda tersebut.
+- **`@quarantine` & `@mutating`:** `@quarantine` = test bermasalah yang dipisah sementara maks 14 hari dengan nomor tiket & tanggal kadaluarsa; `@mutating` = penanda test yang menambah/mengubah/menghapus data.
+- **`Human Gate`:** Titik berhenti wajib di mana AI dilarang mengambil keputusan atau mengedit tanpa persetujuan manusia.
+- **`Tautology / False Green`:** Test semu yang terlihat hijau/lulus padahal tidak benar-benar memeriksa fitur atau selalu membandingkan data dengan dirinya sendiri.

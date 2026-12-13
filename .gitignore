@@ -1,6 +1,8 @@
-adapter/
+adapter/*.local.md
 evals/
 .auth/
 capture-output/
+reports/
+test-results/
 *.tmp
 node_modules/

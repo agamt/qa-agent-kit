@@ -1,6 +1,6 @@
 # QA Agent Kit (v0.3.0 — CI-First, Framework-Agnostic)
 
-QA Agent Kit is a portable QA engineering system for AI coding agents. It runs on Antigravity, Kiro, Cursor, Claude Code, and OpenCode with zero external npm dependencies and no vendor lock-in.
+QA Agent Kit is a portable QA engineering system for AI coding agents. It has zero external npm dependencies, keeps `core/` framework-agnostic, and ships bundled Antigravity wrappers in `wrappers/antigravity/` (with portable `core/` & `scripts/` usable from any agent/CLI).
 
 > Looking for the day-to-day operational guide and ready-to-use prompts in Bahasa Indonesia? Read [HOW-TO-USE.md](./HOW-TO-USE.md).
 
@@ -85,7 +85,7 @@ The kit separates generic QA playbooks from project-specific settings so you cop
 ```mermaid
 flowchart LR
   T["templates/ (Starters & Adapters)"] --> A["adapter/ (Layer 2: Local Overlay)"]
-  C["core/ (Layer 1: 10 Portable Playbooks)"] --> R["AI Agent QA Run"]
+  C["core/ (Layer 1: 9 Portable Playbooks)"] --> R["AI Agent QA Run"]
   S["scripts/ (Zero-Dep CLI Helpers)"] --> R
   A --> R
   W["wrappers/antigravity/ (SSOT)"] --> Y["sync-wrappers.mjs"]
@@ -93,43 +93,46 @@ flowchart LR
   G --> R
 ```
 
-### Layer 1: `core/` (Project-Agnostic, 10 Modules)
+### Layer 1: `core/` (Project-Agnostic, 9 Modules)
 
 Copy `core/` unchanged into any new project:
 
-- `00-qa-principles.md` — Defines core guardrails, Untrusted Content Guard, model routing, Defect Confirmation Gate (`Confirmed Defect` vs `Pending Confirmation`), 5 status labels, and CI-First rules (§6).
+- `00-qa-principles.md` — Defines core guardrails, Untrusted Content Guard, model routing, Defect Confirmation Gate (`Confirmed Defect` vs `Pending Confirmation`, plus `S2–S4` `test.fail()` CI lifecycle), 5 status labels, and CI-First rules (§6).
 - `01-triage-and-rca.md` — Runs token-lean failure triage (`CAT-1..6`), evidence-ranked RCA, narrowest-layer fixes, and safe reverts for dirty files.
-- `02-qa-release-check.md` — Enforces the release verification gate: static checks, fresh proof, conditional can-fail checks, soft-assert audit, `git diff` review, and CI exit rules (§6).
-- `03-lessons-and-review.md` — Maintains the rolling lessons log, periodic promotion/pruning workflow, and gitignored `evals/` seed guidance.
-- `04-core-qa-thinking.md` — Guides requirement and edge-case analysis, 5-Tier dependency sequencing, `P0–P3` prioritization (Waves 1–4), `S1–S4` risk severity, and CI tier layering (§6).
+- `02-qa-release-check.md` — Enforces the release verification gate: static/forbidden/traceability checks, fresh proof, conditional can-fail checks, impact-based nearest gate, soft-assert audit, `git diff` review, and fail-closed CI exit rules (§6).
+- `03-lessons-and-review.md` — Maintains the rolling lessons log and periodic promotion/pruning workflow.
+- `04-core-qa-thinking.md` — Guides requirement and edge-case analysis (EP, BVA, Decision Table, State Transition), 5-Tier dependency sequencing, `P0–P3` prioritization (Waves 1–4), `S1–S4` risk severity, worker-scoped deltas, and CI tier layering (§6).
 - `05-project-onboarding.md` — Runs read-only Phase 0 discovery (Stack Gate `Q1–Q3`), defines the Framework Adapter Contract (§3), and maps API endpoints to UI screens.
-- `06-test-authoring-and-audit.md` — Runs 5-Layer coverage audits, atomic coverage ordering, portable determinism rules, and 3-Pattern Test Data Isolation (§4).
+- `06-test-authoring-and-audit.md` — Runs 5-Layer coverage audits, Shift-Left `@api` vs `@ui` baseline, portable determinism rules, 3-Pattern Test Data Isolation (§4), and unified Pre-Code & Post-Draft Rigor Gate (§5).
 - `07-script-first-browser-runner.md` — Defines 3-Layer Knowledge Map (`_map.json`) discovery, 4 Universal Building Blocks, semantic local diffing (`_delta.json` / `--diff`), Level 1–3 Escalation Ladder, `flow.json` DSL, `probe`, PII redaction, inline auth, and 1x retry rules.
-- `08-clear-docs-and-code-explainer.md` — Formats clear technical docs (60% ASD-STE100 + 40% Humanizer + Mermaid) and diagram-first code explanations for non-developers.
 - `09-qa-grill.md` — Runs strictly read-only `/qa-grill` per `<domain>-<feature>`: Mode 1 Pre-Code Scenario Grill and Mode 2 Post-Pass Cross-Model Audit in plain human language.
 
 ### Portable Scripts: `scripts/` (Zero External Dependencies)
 
 - `scripts/capture-flow.mjs` — Runs Playwright discovery (`--discover` -> `_map.json`), batch flows (`--flow` -> `dumpMap` / `_delta.json`), local map diffing (`--diff`), `probe`, Level 3 `--export-state`, and PII redaction in isolated `<out>/<runId>/` folders.
-- `scripts/parse-playwright-json.mjs` — Parses Playwright JSON reports (`reports/results.json`) into compact Markdown and optional printable ISTQB/UAT HTML/PDF (`--html`, `--meta`, extracting masked screenshots to `reports/evidence/`), capturing global `errors[]`, 0-test guards, `test.fail()`, retries, flaky runs, tier breakdowns, and all `expect.soft` errors.
-- `scripts/qa-snapshot.mjs` — Prints a compact workspace snapshot (branch, directories, test counts, npm scripts, adapter status) in one turn.
-- `scripts/run-qa-checks.mjs` — Batches static checks or dry-runs in one command, collapsing passing checks and folding long failures.
-- `scripts/sync-wrappers.mjs` — Syncs `wrappers/antigravity/` to `.agents/` and checks SHA-256 parity with `--check`.
+- `scripts/parse-playwright-json.mjs` — Fail-closed Dual-Track parser (Playwright JSON & Cucumber JSON) emitting compact Markdown (exits `1` on `Fail`, `0` tests, global errors, or expired/invalid `@quarantine`, plus `--fail-on-flaky` and soft-assert detection).
+- `scripts/render-uat-html.mjs` — Optional printable ISTQB/UAT HTML/PDF exporter (`--html`, `--meta`) extracting masked screenshots into `reports/evidence/`.
+- `scripts/qa-snapshot.mjs` — Prints a compact polyglot workspace snapshot (branch, manifests/scripts, test counts, adapter status) in one turn.
+- `scripts/run-qa-checks.mjs` — Batches static checks, `--check-forbidden` (sleeps, `force: true`, `.only`, untracked skips, empty `catch`), and `--check-traceability` (Scenario ID parity) in one command.
+- `scripts/sync-wrappers.mjs` — Syncs `wrappers/antigravity/` to `.agents/` (CRLF-normalized) and checks SHA-256 parity with `--check`.
+- `scripts/__tests__/tas-scripts.test.mjs` — Zero-dependency `node:test` self-test suite verifying TAS scripts (`node --test`).
 
 ### Templates & Framework Adapters: `templates/`
 
-- `templates/adapters/playwright.md` — Provides syntax-only Playwright rules (`A1–A11`) for Track A (`@playwright/test`) and Track B (Cucumber BDD).
+- `templates/adapters/playwright.md` — Provides syntax-only Playwright rules (`A1–A12`) for Track A (`@playwright/test`) and Track B (Cucumber BDD).
 - `templates/project-profile.playwright-test.md` — Starter `adapter/project-profile.md` for pure `@playwright/test` suites.
 - `templates/project-profile.cucumber-bdd.md` — Starter `adapter/project-profile.md` for Playwright + Cucumber BDD suites.
 - `templates/project-lessons.md` — Empty starter for Layer 2 parity gaps and rolling lessons.
 - `templates/scenario-spec.md` — 2-layer starter for `scenarios/<domain>-<feature>.md` (8–12 node Mermaid overview + structured text contract per Scenario ID).
 - `templates/test-completion-report.md` — 2-Tier ISTQB CTFL v4.0 §5.3.2 / ISO 29119-3 completion report template (Compact Wave Summary + Full Release Completion Report, Zero-PII, UAT HTML/PDF workflow).
 - `templates/uat-report-meta.example.json` — Starter JSON metadata for `--meta` (Executive Summary, Scope, Unresolved Defects `Confirmed`/`Pending`, Residual Risks `S1–S4`, `Can-Fail` proof, and UAT Sign-Off).
-- `templates/.env.example` — Starter environment file (`BASE_URL`, `REPORT_DIR=reports`, `EVIDENCE_MODE=on-failure`, `UAT_MASK_SELECTORS`, `BROWSER`, `HEADLESS`, `TEST_USERNAME`, `TEST_PASSWORD`).
+- `templates/optional-skills/clear-docs-and-code-explainer.md` — Optional non-CI documentation & code explainer playbook.
+- `templates/endpoint-map.config.example.json` — Optional NestJS + React SPA starter config for static endpoint-to-UI mapping.
+- `templates/.env.example` — Starter environment file (`BASE_URL`, `AUTH_MODE=api`, `REPORT_DIR=reports`, `EVIDENCE_MODE=on-failure`, `UAT_MASK_SELECTORS`, `BROWSER`, `HEADLESS`).
 
-### Layer 2: `adapter/` (Project-Specific Overlay, Gitignored by Default)
+### Layer 2: `adapter/` (Project-Specific Overlay — Committed as Team & CI SSOT)
 
-Keep these exact `project-*.md` filenames locally per workspace so wrapper paths never change:
+Keep `adapter/project-*.md` (Zero-PII/Zero-Secret) tracked in Git as the team & CI SSOT (only `adapter/*.local.md` is gitignored):
 
 - `project-profile.md` — Stores repo boundaries, verified commands, server controls, and framework overrides.
 - `project-lessons.md` — Tracks local-vs-dev parity gaps, runtime/DOM pitfalls, and rolling lessons.
@@ -141,7 +144,7 @@ Keep these exact `project-*.md` filenames locally per workspace so wrapper paths
 - `wrappers/antigravity/rules/qa-kit-core.md` — Always-on guardrail, workspace precedence override, and router.
 - `wrappers/antigravity/skills/qa-triage-gate/SKILL.md` — On-demand wrapper for `core/01..03`.
 - `wrappers/antigravity/skills/qa-planning-and-audit/SKILL.md` — On-demand wrapper for `core/04..07`.
-- `wrappers/antigravity/skills/clear-docs-and-code-explainer/SKILL.md` — On-demand wrapper for `core/08`.
+- `wrappers/antigravity/skills/clear-docs-and-code-explainer/SKILL.md` — On-demand wrapper for `templates/optional-skills/clear-docs-and-code-explainer.md`.
 - `wrappers/antigravity/skills/qa-grill/SKILL.md` — On-demand read-only wrapper for `core/09` (`/qa-grill` Mode 1 & Mode 2).
 
 ---
@@ -157,7 +160,7 @@ Keep these exact `project-*.md` filenames locally per workspace so wrapper paths
 3. Ask your AI agent to run Phase 0 onboarding (`core/05-project-onboarding.md`) and answer the Stack Gate (`Q1` layers -> `Q2` framework -> `Q3` Playwright track). The agent seeds `adapter/project-profile.md`, `adapter/project-lessons.md`, and `.env.example`.
 4. Verify orientation with `node qa-agent-kit/scripts/qa-snapshot.mjs`, then explore live screens anytime with `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"`.
 
-Keep `adapter/`, `evals/`, `.auth/`, and `capture-output/` gitignored (already configured in `qa-agent-kit/.gitignore`). For detailed daily workflows, model routing tips, and copy-paste prompts, see [HOW-TO-USE.md](./HOW-TO-USE.md).
+Keep `.env`, `.auth/`, `evals/`, `reports/`, `test-results/`, and `capture-output/` gitignored (already configured in `qa-agent-kit/.gitignore`). For detailed daily workflows, model routing tips, and copy-paste prompts, see [HOW-TO-USE.md](./HOW-TO-USE.md).
 
 ## Upgrading from v0.2 (Breaking Defaults)
 
@@ -205,6 +208,6 @@ This table credits the source skills and concepts consolidated into `qa-agent-ki
 - **`Q1–Q3` (Stack Gate Questions):** Ordered Phase 0 onboarding questions — `Q1` target layers (UI/API/Mobile), `Q2` framework, `Q3` Playwright track (`core/05-project-onboarding.md` §1).
 - **`C1–C7` (CI-First Contract Rules):** Numbered CI-First execution rules in `core/00-qa-principles.md` §6.
 - **`CAT-1..6` (Failure Categories):** Triage classification buckets for test failures in `core/01-triage-and-rca.md` §2.
-- **`A1–A11` (Adapter Rules):** Numbered framework-specific syntax rules in `templates/adapters/playwright.md`.
+- **`A1–A12` (Adapter Rules):** Numbered framework-specific syntax rules in `templates/adapters/playwright.md`.
 - **`SSOT` / `RCA`:** *Single Source of Truth* (canonical file synced downstream) / *Root Cause Analysis* (evidence-based failure investigation).
 - **`PO` / `PII` / `DSL` / `ORM`:** *Product Owner* / *Personally Identifiable Information* / *Domain-Specific Language* / *Object-Relational Mapping*.

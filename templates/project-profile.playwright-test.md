@@ -27,8 +27,7 @@
 
 Defaults: adapter §A1. List only verified project scripts that differ.
 
-- **Typecheck (read-only):** `npx tsc --noEmit`
-- **Format / Lint check (read-only — never `--fix`/`--write`):** `npx prettier --check <changed files>` / `npx eslint <changed files>`
+- **Typecheck & Forbidden/Traceability Scan (read-only):** `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast --check-forbidden --check-traceability "typecheck::npx tsc --noEmit" "lint::npx prettier --check <changed files>"`
 - **Test discovery & wiring check:** `npx playwright test --list`
 - **Focused proof run:** `npx playwright test <path/to/file.spec.ts> --grep "<test title>"`
 - **Flakiness proof (`repeat_command` — `Senior Rigor Track` / intermittent fixes):** `npx playwright test <path/to/file.spec.ts> --grep "<test title>" --repeat-each=3`
@@ -48,11 +47,10 @@ Defaults: adapter §A1. List only verified project scripts that differ.
 │   ├── index.ts                # test.extend: page objects, API client, auto 0-console-errors / pageerror guard
 │   └── auth.setup.ts           # produces .auth/user.json storageState
 ├── pages/                      # Page Object & Component Object classes (role/label/testId locators first)
+├── scenarios/                  # 1-to-1 Scenario Specs (<domain>-<feature>.md)
 ├── tests/
-│   ├── 01-auth-and-setup/      # Tier 1
-│   ├── 02-master-data/         # Tier 3A/3B/3C
-│   ├── 03-core-journeys/       # Tier 4
-│   └── 04-operations-reports/  # Tier 5
+│   ├── api/                    # @api Contract, EP/BVA, Decision Table & RBAC specs (<domain>-<feature>.spec.ts)
+│   └── ui/                     # @ui Lean wiring & cross-screen reflection specs (<domain>-<feature>.spec.ts)
 └── .auth/                      # (gitignored) storageState JSON files
 ```
 

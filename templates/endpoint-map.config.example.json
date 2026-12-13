@@ -1,0 +1,29 @@
+{
+  "outDir": "endpoint-ui-map",
+  "backend": {
+    "framework": "nestjs",
+    "dir": "../<backend-repo>",
+    "roots": ["apps", "libs", "src"],
+    "globalPrefix": "api",
+    "globalPrefixExclude": ["/health"],
+    "defaultVersion": null
+  },
+  "frontends": [
+    {
+      "id": "<short-id>",
+      "label": "<Display Label>",
+      "dir": "../<frontend-repo>",
+      "srcDir": "src",
+      "aliases": { "@/": "src/" },
+      "containerFile": "src/container.ts",
+      "envFiles": [".env", ".env.development"],
+      "servicesDir": "src/services",
+      "enginesDir": "src/engines",
+      "entries": {
+        "kind": "routes",
+        "pagesDir": "src/pages",
+        "routeFiles": ["src/routes/index.tsx"]
+      }
+    }
+  ]
+}

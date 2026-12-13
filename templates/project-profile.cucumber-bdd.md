@@ -23,12 +23,11 @@
 
 ## 3. Verified Commands (`<bdd-dir>/package.json`)
 
-- **Typecheck (read-only):** `npx tsc --noEmit -p .`
-- **Format / Lint check (read-only — never `--fix`/`--write`):** `npx prettier --check <changed files>`
+- **Typecheck, Forbidden & Traceability Scan (read-only):** `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast --check-forbidden --check-traceability "typecheck::npx tsc --noEmit -p ." "lint::npx prettier --check <changed files>"`
 - **Step binding dry-run:** `npm run test:dry -- -p <profile>` (must report `0` undefined and `0` ambiguous steps)
 - **Targeted scenario / profile run:** `npm run test:<profile>` or `npm run test:<profile> -- --name "<scenario>"` (never invoke `cucumber-js <file>` without `--profile` if `default` defines full-suite paths)
 - **Flakiness proof (`repeat_command` — `Senior Rigor Track`):** `<e.g. run targeted scenario 2x back-to-back after state_reset_command>`
-- **Text-only failure parser:** `npm run report:failures` (writes under `REPORT_DIR`, default `reports/`; never read raw `reports/json/*.json`, `screenshots/*.png`, or `reports/html/**`)
+- **Text-only failure parser (fail-closed):** `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/json/cucumber-report.json` (or project `npm run report:failures`; never read raw `reports/json/*.json`, `screenshots/*.png`, or `reports/html/**`)
 - **Script-first live DOM & API discovery (`_map.json`):** `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>" --out "<temp-dir>"` (local structure diff: `--diff <base.json> <curr.json>`)
 - **Endpoint-to-UI map refresh (if configured):** `npm run map:endpoints`
 - **Harness contract tests (if applicable):** `<e.g. npx vitest run ...>`

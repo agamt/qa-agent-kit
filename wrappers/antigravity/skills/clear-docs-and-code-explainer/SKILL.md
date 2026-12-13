@@ -9,9 +9,9 @@ description: >-
 
 # Clear Docs & Code Explainer (Thin Antigravity Wrapper)
 
-All rules live in the self-contained `qa-agent-kit/` directory (zero external dependencies; `adapter/` untouched). Read and follow `qa-agent-kit/core/08-clear-docs-and-code-explainer.md`:
+All rules live in the self-contained `qa-agent-kit/` directory (zero external dependencies; `adapter/` untouched). Read and follow `qa-agent-kit/templates/optional-skills/clear-docs-and-code-explainer.md`:
 
 1. **Evidence First:** Read the target file, diff, or report before writing or explaining (`qa-agent-kit/core/00-qa-principles.md`).
-2. **Mode 1 — Documentation (`core/08` §2):** Apply 60% ASD-STE100 (15–40 word sentences, 1 idea per sentence/bullet, active voice, consistent terms) + 40% Humanizer (no AI clichés, natural rhythm) + a 5–9 node Mermaid diagram for multi-step flows or architecture.
-3. **Mode 2 — Code Explainer (`core/08` §3):** Start with a plain-language Mermaid flowchart (`Input -> Process/Decision -> Output`), explain each block using everyday language or QA analogies (what it does and why it matters, no line-by-line syntax unless asked), and close with 1 impact sentence on what breaks if the code is removed or changed.
-4. **Final Check (`core/08` §4):** Verify clarity, diagram readability, and zero fabricated behavior before replying.
+2. **Mode 1 — Documentation (§2):** Apply 60% ASD-STE100 (15–40 word sentences, 1 idea per sentence/bullet, active voice, consistent terms) + 40% Humanizer (no AI clichés, natural rhythm) + a 5–9 node Mermaid diagram for multi-step flows or architecture.
+3. **Mode 2 — Code Explainer (§3):** Start with a plain-language Mermaid flowchart (`Input -> Process/Decision -> Output`), explain each block using everyday language or QA analogies (what it does and why it matters, no line-by-line syntax unless asked), and close with 1 impact sentence on what breaks if the code is removed or changed.
+4. **Final Check (§4):** Verify clarity, diagram readability, and zero fabricated behavior before replying.

@@ -3,13 +3,15 @@
  * Compact QA Workspace Snapshot (<= 1.5 KB, Zero External Dependencies)
  *
  * Prints a single-turn orientation summary (git branch/status, top-level dirs,
- * test/spec/feature file counts, package.json scripts, and adapter status)
- * so agents avoid repeated `ls`/`find`/`grep` turns at session start.
+ * polyglot test/spec/feature file counts, manifests/scripts, and adapter status).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
 
 const IGNORE_DIRS = new Set([
   'node_modules',
@@ -23,9 +25,12 @@ const IGNORE_DIRS = new Set([
   '.next',
   '.nuxt',
   '.cache',
+  '__pycache__',
+  '.venv',
+  'target',
 ]);
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = { cwd: process.cwd(), maxBytes: 1500, help: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -68,7 +73,7 @@ function listTopLevel(cwd) {
   }
 }
 
-function collectTestFiles(dir, rootDir, acc = [], depth = 0) {
+export function collectTestFiles(dir, rootDir, acc = [], depth = 0) {
   if (depth > 5 || acc.length >= 200) return acc;
   let entries;
   try {
@@ -81,25 +86,34 @@ function collectTestFiles(dir, rootDir, acc = [], depth = 0) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
       collectTestFiles(full, rootDir, acc, depth + 1);
-    } else if (/\.(spec|test)\.(ts|js|mts|mjs|tsx|jsx)$|\.feature$/i.test(e.name)) {
+    } else if (
+      /\.(spec|test)\.(ts|js|mts|mjs|tsx|jsx)$|\.feature$/i.test(e.name) ||
+      /^test_.*\.py$|_test\.(py|go)$|Tests?\.(java|kt|cs)$/i.test(e.name)
+    ) {
       acc.push(path.relative(rootDir, full).replace(/\\/g, '/'));
     }
   }
   return acc;
 }
 
-function readPackageScripts(cwd) {
+function readProjectManifests(cwd) {
   const pkgPath = path.join(cwd, 'package.json');
-  if (!fs.existsSync(pkgPath)) return [];
-  try {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    return Object.keys(pkg.scripts || {});
-  } catch {
-    return [];
+  let scripts = [];
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      scripts = Object.keys(pkg.scripts || {});
+    } catch {
+      scripts = [];
+    }
   }
+  const otherManifests = ['pyproject.toml', 'requirements.txt', 'pom.xml', 'build.gradle', 'go.mod'].filter((m) =>
+    fs.existsSync(path.join(cwd, m)),
+  );
+  return { scripts, otherManifests };
 }
 
-function readKitBudget(cwd) {
+export function readKitBudget(cwd) {
   const candidates = [path.join(cwd, 'qa-agent-kit'), cwd];
   const kitDir = candidates.find((dir) => fs.existsSync(path.join(dir, 'core')));
 
@@ -143,12 +157,8 @@ function readKitBudget(cwd) {
             inRollingSection = true;
             continue;
           }
-          if (inRollingSection && /^##\s+/.test(line)) {
-            break;
-          }
-          if (inRollingSection && /^-\s+\[/.test(line)) {
-            entries += 1;
-          }
+          if (inRollingSection && /^##\s+/.test(line)) break;
+          if (inRollingSection && /^-\s+\[/.test(line)) entries += 1;
         }
         lessonsSummary = `${entries} entries${entries > 15 ? ' [PRUNE >15]' : ''}`;
       } catch {
@@ -168,29 +178,36 @@ function trimToBytes(text, maxBytes) {
   return buf.subarray(0, cut).toString('utf8').replace(/\uFFFD+$/, '') + suffix;
 }
 
-const args = parseArgs(process.argv.slice(2));
-if (args.help) {
-  console.log('Usage: node qa-snapshot.mjs [--cwd <dir>] [--max-bytes 1500]');
-  process.exit(0);
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log('Usage: node qa-snapshot.mjs [--cwd <dir>] [--max-bytes 1500]');
+    process.exit(0);
+  }
+
+  const git = getGitSummary(args.cwd);
+  const top = listTopLevel(args.cwd);
+  const testFiles = collectTestFiles(args.cwd, args.cwd);
+  const { scripts, otherManifests } = readProjectManifests(args.cwd);
+  const profileExists =
+    fs.existsSync(path.join(args.cwd, 'qa-agent-kit', 'adapter', 'project-profile.md')) ||
+    fs.existsSync(path.join(args.cwd, 'adapter', 'project-profile.md'));
+  const kitBudget = readKitBudget(args.cwd);
+
+  const lines = [
+    `# QA Snapshot: ${path.basename(args.cwd)}`,
+    `- Git: ${git}`,
+    `- Adapter profile: ${profileExists ? 'present' : 'missing (run Phase 0 onboarding)'}`,
+    `- Kit budget: ${kitBudget}`,
+    `- Top-level: ${top.join(', ') || '(empty)'}`,
+    `- Scripts (${scripts.length}): ${scripts.slice(0, 15).join(', ') || 'none'}${scripts.length > 15 ? ' ...' : ''}${otherManifests.length ? ` | Manifests: ${otherManifests.join(', ')}` : ''}`,
+    `- Test/Feature files (${testFiles.length}): ${testFiles.slice(0, 8).join(', ') || 'none'}${testFiles.length > 8 ? ` (+${testFiles.length - 8} more)` : ''}`,
+  ];
+
+  console.log(trimToBytes(lines.join('\n'), args.maxBytes));
 }
 
-const git = getGitSummary(args.cwd);
-const top = listTopLevel(args.cwd);
-const testFiles = collectTestFiles(args.cwd, args.cwd);
-const scripts = readPackageScripts(args.cwd);
-const profileExists =
-  fs.existsSync(path.join(args.cwd, 'qa-agent-kit', 'adapter', 'project-profile.md')) ||
-  fs.existsSync(path.join(args.cwd, 'adapter', 'project-profile.md'));
-const kitBudget = readKitBudget(args.cwd);
-
-const lines = [
-  `# QA Snapshot: ${path.basename(args.cwd)}`,
-  `- Git: ${git}`,
-  `- Adapter profile: ${profileExists ? 'present' : 'missing (run Phase 0 onboarding)'}`,
-  `- Kit budget: ${kitBudget}`,
-  `- Top-level: ${top.join(', ') || '(empty)'}`,
-  `- Scripts (${scripts.length}): ${scripts.slice(0, 15).join(', ') || 'none'}${scripts.length > 15 ? ' ...' : ''}`,
-  `- Test/Feature files (${testFiles.length}): ${testFiles.slice(0, 8).join(', ') || 'none'}${testFiles.length > 8 ? ` (+${testFiles.length - 8} more)` : ''}`,
-];
-
-console.log(trimToBytes(lines.join('\n'), args.maxBytes));
+const isDirectRun = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(__filename);
+if (isDirectRun) {
+  main();
+}
