@@ -2,6 +2,8 @@
 
 `qa-agent-kit` adalah panduan kerja QA berbasis AI yang portabel dan tidak terikat ke satu framework. Kit ini memisahkan tugas perencanaan berat (*Planner*) dari eksekusi rutin (*Executor*) agar kuota token tetap hemat.
 
+> **Untuk Pengguna Non-Teknis:** Kamu **tidak perlu** menulis kode, menghafal perintah terminal, atau menyusun file konfigurasi manual. Cukup ketik perintah dalam bahasa biasa (lihat contoh siap salin di **§7**), lalu AI akan menjalankan skrip dan aturan di balik layar secara otomatis. Saat ada risiko atau keputusan penting, AI wajib berhenti dan menjelaskannya dengan bahasa awam.
+
 ```mermaid
 flowchart LR
   U["Tugas QA"] --> P["Pilih Alur Kerja"]
@@ -20,9 +22,9 @@ flowchart LR
 
 | Folder / File | Fungsi | Sifat |
 |---|---|---|
-| `core/00..08` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, audit, browser runner, dan panduan dokumen | **Portabel** (jangan diubah per project) |
+| `core/00..09` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, audit, browser runner, panduan dokumen, dan `/qa-grill` | **Portabel** (jangan diubah per project) |
 | `adapter/project-*.md` | Profil repo, command lokal, *lessons learned*, domain map, dan pola testing khusus project aktif | **Per-Project** (gitignored secara default) |
-| `templates/` | Template starter untuk `adapter/project-profile.md` & `project-lessons.md`, plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
+| `templates/` | Template starter untuk `adapter/project-profile.md`, `project-lessons.md`, `scenario-spec.md`, `test-completion-report.md` (ISTQB 2-Tier), plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
 | `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `run-qa-checks`, `capture-flow`, `sync-wrappers`) | **Portabel** |
 | `wrappers/antigravity/` | Rule dan skill tipis (*SSOT*) yang disinkronkan ke `.agents/` | **Portabel** |
 
@@ -99,22 +101,32 @@ Ikuti urutan berikut agar test baru bebas dari *state pollution* dan *false pass
 3. **Jalankan nearest affected gate:** Jalankan folder atau profile terdekat hanya setelah pengujian terisolasi hijau.
 4. **Tutup Wave:** Jalankan `02-qa-release-check.md`, catat maksimal 1 lesson baru jika ada, lalu jalankan `session-handoff`.
 
-### D. Eksplorasi DOM & Capture Script-First (`07-script-first-browser-runner.md`)
-Gunakan cara ini saat mencari selector akurat dari UI live atau mendiagnosis `CAT-3B` yang berulang:
+### D. Mempelajari Halaman Baru & Cek Perubahan Otomatis (`07-script-first-browser-runner.md`)
+Gunakan alur ini saat ingin AI memahami halaman aplikasi (misalnya halaman Report, Form, atau Modal), mengecek tombol yang macet, atau membandingkan kondisi halaman sebelum dan sesudah perubahan. **Kamu cukup beri perintah bahasa biasa (lihat §7)** — AI yang mengatur proses di balik layar secara bertahap:
 
-- Jalankan `node qa-agent-kit/scripts/capture-flow.mjs` (`--discover`, `--flow`, atau `probe`) sebagai pengganti klik browser manual per langkah.
-- Periksa `_network.json` dan `_console.json` di folder output ber-timestamp (`capture-output/<runId>/`, gitignored) untuk memastikan API dan console bersih.
+- **Level 1 — Peta Halaman Ringkas (`_map.json`, Otomatis):** AI memindai halaman sekali jalan dan hanya membaca ringkasan terpentingnya (tombol/form, popup/toast, header + 1 contoh baris tabel, pagination, daftar API, dan error). Jauh lebih hemat token dibanding membaca halaman mentah.
+- **Cek Perubahan Otomatis (`_delta.json` / `--diff`):** Jika kamu ingin membandingkan kondisi sebelum dan sesudah klik filter (atau membandingkan versi kemarin vs hari ini), skrip lokal yang menghitung selisihnya. AI langsung melaporkan apakah hanya angkanya yang berubah (**data**) atau ada tombol/kolom/API yang rusak (**struktur**).
+- **Level 2 & Level 3 (Otomatis saat kasus rumit):** Jika ada area yang terlalu padat atau tombol macet setelah 1 kali perbaikan, AI mempersempit area pemeriksaan ke bagian tertentu (Level 2) atau berhenti untuk masuk mode pemeriksaan langsung atas izinmu (Level 3).
+
+### E. Kontrak 1-to-1 & `/qa-grill` Lintas-Sesi (`09-qa-grill.md`)
+Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS diaudit independen oleh model berbeda:
+
+- **Naming 1-to-1 (`core/06` §0.1):** Simpan catatan skenario di `scenarios/<domain>-<feature>.md` (dari `templates/scenario-spec.md`) sejajar dengan `tests/<layer>/<domain>-<feature>.spec.ts` menggunakan ID identik (`CHK-01`, `AUTH-01`). Hindari nama berbasis batch seperti `wave2-scenario-spec.md`.
+- **Mode 1 (Pre-Code Scenario Grill):** Jalankan `/qa-grill <domain>-<feature>` setelah `scenarios/<domain>-<feature>.md` selesai dibuat (sebelum coding) untuk mengkritisi celah *negative path*, isolasi data paralel, dan asumsi tersembunyi.
+- **Mode 2 (Post-Pass Cross-Model Audit):** Setelah test PASS, buka **chat baru** dengan model berbeda lalu jalankan `/qa-grill <domain>-<feature>`. Agent hanya membaca artefak di disk secara *read-only* dan melaporkan temuan (*false green*, *tautology*, *silent skip*, pelanggaran aturan kit) dalam bahasa manusia sebelum Anda memberi izin perbaikan.
 
 ---
 
 ## 5. Referensi Cepat Skrip (`qa-agent-kit/scripts/`)
 
+> *Catatan untuk pengguna non-teknis: Bagian ini hanya referensi untuk AI atau developer. Kamu tidak perlu mengetik perintah di bawah secara manual.*
+
 | Skrip | Kapan Dipakai | Contoh Penggunaan |
 |---|---|---|
 | `qa-snapshot.mjs` | Orientasi workspace saat memulai sesi (<= 1.5 KB) | `node qa-agent-kit/scripts/qa-snapshot.mjs` |
-| `parse-playwright-json.mjs` | Membaca hasil `@playwright/test --reporter=json` tanpa membuka JSON mentah | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file <path-to-results.json>` |
+| `parse-playwright-json.mjs` | Membaca `reports/results.json` tanpa membuka JSON mentah + ekspor laporan ISTQB/UAT HTML siap Print-to-PDF (`--html`, `--meta`, otomatis salin screenshot ke `reports/evidence/`) | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --meta reports/uat-meta.json --html reports/uat-report.html` |
 | `run-qa-checks.mjs` | Menggabungkan beberapa static check atau dry-run dalam 1 perintah | `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast "<cmd1>" "<cmd2>"` |
-| `capture-flow.mjs` | Live DOM discovery, flow capture, dan `probe` selector | `node qa-agent-kit/scripts/capture-flow.mjs --discover --url <url>` |
+| `capture-flow.mjs` | 3-Layer Knowledge Map (`_map.json`), flow capture (`_delta.json`), local `--diff`, dan `probe` | `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"` |
 | `sync-wrappers.mjs` | Menyinkronkan wrapper ke `.agents/` dan mengecek parity SHA-256 | `node qa-agent-kit/scripts/sync-wrappers.mjs --check` |
 
 ---
@@ -141,6 +153,12 @@ Gunakan cara ini saat mencari selector akurat dari UI live atau mendiagnosis `CA
   > "Lakukan 5-Layer Coverage Gap Audit untuk modul [nama modul] menggunakan `qa-planning-and-audit`, urutkan temuan berdasarkan S1–S4."
 - **Authoring 1 Wave (Orchestrator):**
   > "Kerjakan authoring Wave [N] untuk skenario [daftar skenario]. Ikuti Pre-Code Contract, verifikasi 1 spec terisolasi dulu sebelum folder gate, dan akhiri dengan qa-release-check."
+- **Pelajari Halaman Baru & Usulkan Skenario (Ramah Non-Teknis):**
+  > "Pelajari halaman `[URL halaman, mis. halaman Report]` menggunakan `capture-flow.mjs` (cukup baca `_map.json`). Jelaskan tombol, tabel, dan API yang dipakai dalam bahasa biasa, lalu usulkan daftar skenario tesnya."
+- **Cek Perubahan Halaman / Bandingkan Versi (`--diff`):**
+  > "Bandingkan peta halaman `[URL halaman]` hari ini dengan peta sebelumnya menggunakan `capture-flow.mjs --diff`. Beri tahu saya dalam bahasa awam apakah hanya data yang berubah atau ada kolom tabel, tombol, atau API yang rusak."
+- **Scenario Grill / Cross-Model Audit (`/qa-grill`):**
+  > "Jalankan `/qa-grill checkout-cart` secara read-only. Cek `scenarios/checkout-cart.md` terhadap pasangan `.spec.ts`, `git diff`, dan hasil report terbaru, lalu tampilkan temuan bernomor beserta rekomendasi jawaban."
 
 ---
 
@@ -171,4 +189,6 @@ Gunakan cara ini saat mencari selector akurat dari UI live atau mendiagnosis `CA
 - **`RCA`:** *Root Cause Analysis* (analisa akar masalah berbasis bukti kode/log).
 - **`SIT` / `PRD`:** *System Integration Testing* / *Product Requirements Document*.
 - **`POM` / `BDD` / `DTO`:** *Page Object Model* / *Behavior-Driven Development* / *Data Transfer Object*.
+- **`_map.json` (3-Layer Knowledge Map):** Peta ringkas satu halaman aplikasi yang dibuat `capture-flow.mjs` (berisi daftar tombol/form, struktur tabel/data, popup/pesan error, skema API tanpa data sensitif, dan error sistem) agar AI akurat sekaligus hemat token.
+- **`_delta.json` (*Data Drift* vs *Structure Drift*):** Ringkasan perubahan otomatis dari skrip lokal yang membedakan perubahan angka/transaksi biasa (*data drift*) dari kerusakan kolom, tombol, atau API (*structure drift*).
 - **`CI` / `PR` / `RC`:** *Continuous Integration* / *Pull Request* / *Release Candidate*.

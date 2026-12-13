@@ -13,6 +13,15 @@ Before authoring new `P0/P1` (`S1/S2`) scenarios or major refactors (`Senior Rig
 3. **Strict Locator Source:** Verified app source or `capture-flow.mjs --discover` selector (no positional index unless list order is under test).
 4. **Expected Final State & Outside Judge:** Observable UI + API/reload persistence proof, plus the non-model signal that proves the test is valid (e.g., executed can-fail mutation proof, backend unit test / DTO contract match).
 
+### 0.1 1-to-1 Scenario Contract & Naming Convention
+
+- **No Batch Filenames:** Never name scenario files after execution waves (e.g., `wave2-scenario-spec.md`). Keep `Wave 1–4` strictly as backlog/roadmap labels.
+- **1-to-1 File Mirroring:**
+  - **Scenario spec:** `scenarios/<domain>-<feature>.md` (seeded from `../templates/scenario-spec.md`, e.g., `scenarios/checkout-cart.md`, `scenarios/auth-login.md`).
+  - **Test code:** `tests/<layer>/<domain>-<feature>.spec.ts` (e.g., `tests/ui/checkout-cart.spec.ts`, `tests/api/catalog-filter.spec.ts`; on BDD tracks, mirror `<domain>-<feature>.feature` with the same base name).
+- **Identical Scenario IDs:** Use one domain prefix (`CHK-01`, `AUTH-01`) identically in both the scenario spec and test titles (`test('CHK-01: ...')`) so humans and `/qa-grill` (`09-qa-grill.md`) can inspect the exact 2-file pair without scanning the whole repository.
+- **1 File, 2 Layers:** Top layer = 1 high-level plain-language Mermaid diagram (8–12 nodes max) for non-developers; bottom layer = token-lean text blocks per ID (`Tags`, `Data & Isolation`, `Steps`, `Expected (Must Verify)`).
+
 ## 1. 5-Layer Coverage Gap Audit Matrix
 
 Audit any feature, module, or test suite systematically across five layers:
@@ -84,7 +93,7 @@ Never rely on surface-level checks that still pass when core behavior breaks:
 6. **Post-Deletion Search Audit:** After deleting an entity and dismissing confirmation, explicitly search for that entity and assert `rowCount === 0`.
 7. **Per-Column Header & Human-Readable Logs:** Assert each table header column individually rather than loose container `toContainText`; log concrete human-readable pagination strings instead of raw regexes.
 8. **Real Binary Fixtures:** Use real fixture files with explicit MIME types for file upload tests.
-9. **Verified Selectors Only (Script-First Live DOM Check):** Never guess selectors. Read frontend source code first; when live DOM verification is needed, run `../scripts/capture-flow.mjs --discover` or `probe`/`dumpHtml` per `07-script-first-browser-runner.md` (with `_network.json` + `_console.json` checks and max 1x mechanism-correcting retry).
+9. **Verified Selectors Only (Script-First Live DOM Check):** Never guess selectors. Read frontend source code first; when live DOM/API verification is needed, run `../scripts/capture-flow.mjs --discover` (`_map.json` 3-Layer Knowledge Map) or `dumpMap` (`_delta.json`) / `probe` per `07-script-first-browser-runner.md` (confirming clean `err.console` + `err.net` and max 1x mechanism-correcting retry).
 10. **Report Data Integrity (5-Layer Report Pattern):** Never stop at checking row presence (`ID` exists), detail modal visibility, or exported filename. Always verify: (a) every column header including horizontally virtualized columns, (b) row-level field values and derived calculations against SSOT (seed/API/checkout input), (c) cross-column mutual exclusivity (both expected populated fields and expected empty/placeholder opposite fields), (d) detail modal/drawer key-value parity with the selected row, and (e) parsed exported CSV/Excel headers and filtered row content.
 
 ### 3.1 Universal Determinism Idioms (Syntax per Framework Adapter)

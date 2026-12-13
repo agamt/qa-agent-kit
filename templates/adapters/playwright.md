@@ -13,7 +13,7 @@
 | `parallel_command` | `npx playwright test <file> --workers=2 --fully-parallel` | `npx cucumber-js -p <profile> --parallel 2 --order random` |
 | `tier_command` | `--grep "@smoke\|@critical"` | `--tags "@smoke or @critical"` |
 | `exclude_command` | `--grep-invert "@quarantine\|@mutating"` | `--tags "not @quarantine and not @mutating"` |
-| `parser_command` | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file <REPORT_DIR>/results.json` | Project `npm run report:failures` |
+| `parser_command` | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file <REPORT_DIR>/results.json` (default `reports/results.json`; add `--html <REPORT_DIR>/triage-report.html` for print-to-PDF) | Project `npm run report:failures` |
 
 ## A2. Tag Syntax & Tier Selection
 
@@ -60,8 +60,38 @@
 
 ## A9. Artifact-on-Failure & Reporters
 
-- **Track A:** `use: { screenshot: 'only-on-failure', trace: 'retain-on-failure', video: 'retain-on-failure' }`. Attach fixture-level `console.error` + `pageerror` collector (with explicit allowlist for known 3rd-party noise) and `testInfo.attach` for redacted API req/res on failure.
-- **Reporters:** Always keep `'list'`. When `REPORT_ENABLED !== 'false'`, parse `REPORT_TYPES` (`html`, `json`, `junit`, or custom) into `REPORT_DIR` (`results.json`, `html` with `open: 'never'`, `junit.xml`).
+- **Directory Separation (Mandatory):** Keep `outputDir: 'test-results'` (failure screenshots, traces, videos) strictly separate from `REPORT_DIR` (default `'reports'`) so Playwright's HTML reporter never clashes with or wipes `outputDir` artifacts.
+- **Track A (`playwright.config.ts`):** Set `outputDir: 'test-results'` and `use: { screenshot: 'only-on-failure', trace: 'retain-on-failure', video: 'retain-on-failure' }`. Attach fixture-level `console.error` + `pageerror` collector (with explicit allowlist for known 3rd-party noise) and `testInfo.attach` for redacted API req/res on failure.
+  - **Standard Reporter Builder (never override via CLI `--reporter=json`):**
+    ```ts
+    const reportDir = process.env.REPORT_DIR || 'reports';
+    const reportEnabled = process.env.REPORT_ENABLED !== 'false';
+    const reportTypes = (process.env.REPORT_TYPES || 'html,json,junit')
+      .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const reporters: ReporterDescription[] = [['list']];
+    if (reportEnabled && reportTypes.includes('html')) reporters.push(['html', { outputFolder: `${reportDir}/html`, open: 'never' }]);
+    if (reportEnabled && reportTypes.includes('junit')) reporters.push(['junit', { outputFile: `${reportDir}/junit.xml` }]);
+    if (process.env.CI || (reportEnabled && reportTypes.includes('json'))) reporters.push(['json', { outputFile: `${reportDir}/results.json` }]);
+    ```
+  - Always run `npx playwright test ...` without `--reporter=...` CLI overrides so all configured reporters write consistently to `REPORT_DIR`.
+  - **UAT Evidence Mode (`EVIDENCE_MODE=uat-final` — Zero-Edit Default + Optional Multi-Step Helper):**
+    - In `fixtures/index.ts`, attach a pre-teardown `@ui` screenshot automatically when `process.env.EVIDENCE_MODE === 'uat-final'`, applying optional `UAT_MASK_SELECTORS` (comma-separated CSS selectors; empty = no masking):
+      ```ts
+      const maskLocators = (page: Page) =>
+        (process.env.UAT_MASK_SELECTORS || '').split(',').map((s) => s.trim()).filter(Boolean).map((sel) => page.locator(sel));
+
+      export async function attachUatStep(page: Page, testInfo: TestInfo, label: string) {
+        if (process.env.EVIDENCE_MODE !== 'uat-final') return;
+        const body = await page.screenshot({ mask: maskLocators(page), maskColor: '#1e293b' });
+        await testInfo.attach(`uat-step-${label}`, { body, contentType: 'image/png' });
+      }
+      // In auto fixture (runs before data teardown, only for @ui tests):
+      // if (process.env.EVIDENCE_MODE === 'uat-final' && testInfo.tags.includes('@ui')) {
+      //   await attachUatStep(page, testInfo, 'final-state');
+      // }
+      ```
+    - In default `EVIDENCE_MODE=on-failure`, `attachUatStep` is a zero-cost no-op and `@api` tests never capture screenshots.
+- **Track B (Cucumber BDD — `cucumber.cjs`):** Keep progress/summary formatter on stdout. When `REPORT_ENABLED !== 'false'` (or in `CI`), write timestamped or fixed-path reports under `REPORT_DIR` (default `reports/`): `json:${reportDir}/json/cucumber-report-<ts>.json`, `html:${reportDir}/html/cucumber-report-<ts>.html`, and `junit:${reportDir}/junit.xml` according to `REPORT_TYPES`. When `EVIDENCE_MODE=uat-final`, capture masked final-state screenshots in an `After` hook before teardown and attach via `this.attach(buf, 'image/png')`.
 - **Exit-0 Guard:** `@playwright/test` fails on 0 matched tests by default (never pass `--pass-with-no-tests`). Cucumber exits `0` on 0 scenarios, so CI must assert scenario count `> 0`.
 
 ## A10. CI Job Matrix

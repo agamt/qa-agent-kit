@@ -13,7 +13,7 @@ Whenever entering a new project or starting a new automation workspace, run read
      - **Q3 (If Playwright):** *"Untuk project Playwright baru ini, kamu mau pakai mode mana: **(1) Pure E2E Playwright (`@playwright/test` + POM/Fixtures)**, **(2) Playwright + Cucumber BDD (`.feature` + steps)**, atau **(3) Hybrid (keduanya)**?"*
    - **Existing repo:** Detect active framework/runner from manifests (`package.json`, `pom.xml`, `requirements.txt`, `build.gradle`, etc.), report findings, and confirm mode.
    - **Seeding (All New Projects):** Copy `../templates/.env.example` to `<test-dir>/.env.example` and create `.env` if missing (never overwrite `.env`; ensure `.env`, `.auth/`, and report dirs are gitignored). Seed `../adapter/project-profile.md` + `project-lessons.md` from `../templates/`, record `Framework Adapter: qa-agent-kit/templates/adapters/<framework>.md`, and configure runner per adapter §A3–A4 & §A9.
-   - **Universal Env Keys (`00-qa-principles.md` §6 C2):** `TARGET_ENV`, `BASE_URL`, `API_URL`, `AUTH_MODE`, `TEST_USERNAME`, `TEST_PASSWORD`, `API_TOKEN`, `ALLOW_MUTATION`, `TEST_RUN_ID`, `TIMEZONE`, `LOCALE`, `RETRIES`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR` (adapter-specific keys live in the adapter).
+   - **Universal Env Keys (`00-qa-principles.md` §6 C2):** `TARGET_ENV`, `BASE_URL`, `API_URL`, `AUTH_MODE`, `TEST_USERNAME`, `TEST_PASSWORD`, `API_TOKEN`, `ALLOW_MUTATION`, `TEST_RUN_ID`, `TIMEZONE`, `LOCALE`, `RETRIES`, `REPORT_ENABLED`, `REPORT_TYPES`, `REPORT_DIR`, `EVIDENCE_MODE`, `UAT_MASK_SELECTORS` (adapter-specific keys live in the adapter).
    - **If Hybrid mode is chosen:** Combine the command and convention sections from both starter templates into one `project-profile.md`, keep tracks in separate folders with separate runner configs, and run the applicable verification gate (`02-qa-release-check.md`) for every track touched by a change.
 
 1. **Map Repo Topology:** Identify whether the workspace is a single repo, monorepo, or multi-root multi-repo workspace. Record exact repo boundaries and which paths are **Forbidden (Production / Shared Team)** vs **Allowed (Test / Harness)**.
@@ -25,7 +25,7 @@ Whenever entering a new project or starting a new automation workspace, run read
    - `project-lessons.md` (empty rolling log using the 3 categories in `03-lessons-and-review.md`)
    - `project-domain-map.md` (optional — topological sequence, value chains, prioritization waves, endpoint-map wiring)
    - `project-testing-patterns.md` (optional — concrete framework/UI code patterns for this project)
-6. **Optional Live Page Discovery Setup:** Complete the 5-question onboarding checklist in `07-script-first-browser-runner.md` §6 if the project needs script-first DOM selector discovery (`../scripts/capture-flow.mjs --discover`).
+6. **Optional Live Page Discovery Setup:** Complete the 5-question onboarding checklist in `07-script-first-browser-runner.md` §6 if the project needs script-first DOM & API contract discovery (`../scripts/capture-flow.mjs --discover` -> `_map.json`).
 
 ---
 

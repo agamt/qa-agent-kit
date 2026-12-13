@@ -1,0 +1,36 @@
+{
+  "reportTitle": "UAT & Release Test Completion Report — v1.0.0",
+  "release": "v1.0.0 / Sprint 12",
+  "targetEnv": "staging",
+  "buildCommit": "abc1234",
+  "recommendation": "Ready to Ship",
+  "executiveSummary": "All core user journeys (@smoke and @critical) passed on staging with masked UAT final-state evidence. Zero S1/S2 blockers remain.",
+  "inScope": [
+    "auth-login (AUTH-01..03)",
+    "checkout-cart (CHK-01..05)"
+  ],
+  "outOfScope": [
+    "Legacy admin export (deferred to Sprint 13)"
+  ],
+  "canFailProof": [
+    "CHK-02: red on total assertion -> restored -> green"
+  ],
+  "defects": [
+    {
+      "id": "CHK-05",
+      "classification": "Pending Confirmation",
+      "severity": "S3",
+      "impact": "Promo code label shows raw uppercase code instead of friendly title.",
+      "status": "Needs PO Decision"
+    }
+  ],
+  "residualRisks": [
+    "Third-party payment webhook sandbox latency spikes (>3s) observed once; monitored via staging alerts."
+  ],
+  "lessonLearned": "Always assert API business success flag on 200 envelope responses before checking UI toast.",
+  "signOff": {
+    "qaLead": "Name / Date",
+    "productOwner": "Name / Date",
+    "techLead": "Name / Date"
+  }
+}
