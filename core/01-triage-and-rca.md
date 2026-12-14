@@ -45,7 +45,7 @@ Note: A CI test that passed only on retry is a flaky finding — reproduce using
 3. **Reproduce When Uncertain:** If stale, `CAT-6`, or suspected flaky, run the single scenario once; if it passes, run up to 3x to confirm flakiness (never mask with retries).
 4. **Escalate Evidence Across Layers (`FE -> API -> Mock/Webhook -> DB -> Report`):**
    - **Compare Fired vs Expected API:** Wrong API = layout shift or locator collision; no API = disabled control, client validation, or JS error.
-   - **Read App Source Before Changing Selectors:** Confirm classes, render guards, and success UX read-only first; for stubborn `CAT-3B` live DOM diagnosis, use `07-script-first-browser-runner.md` (`_map.json` -> `probe`/`dumpHtml`, max 1x retry).
+   - **Read App Source Before Changing Selectors:** Confirm classes, render guards, and success UX read-only first; for stubborn `CAT-3B` live DOM diagnosis, use `07-script-first-browser-runner.md` (`_map.json` -> `probe`, max 1x retry).
    - **Inspect Missing Response Bodies:** Run 1 focused read-only `GET` probe (or network listener) to prove/falsify a mock/ORM/DB parity gap instead of reading 5–10+ files speculatively.
    - **Isolate Local ORM / Harness Bugs:** When a local `500` contradicts clean production code, reproduce minimally at the mock/ORM unit-test layer first.
 5. **Rank & Falsify Hypotheses:** Rank by evidence strength and cheapest check; stop once **one mechanism explains all evidence**. If 3 hypotheses fail, stop and report what was ruled out and what evidence is missing.

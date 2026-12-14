@@ -13,7 +13,7 @@
 | **Priority / Wave** | `P0 / Wave 1` *(automation priority — backlog label only, not part of filename)* |
 | **Risk Severity** | `S1 — Critical` *(S1–S4 impact x likelihood x blast radius — separate from P0–P3)* |
 | **Testability / Discovery** | `Automatable Now` \| `Discovery Incomplete` \| `Needs Harness / Seed` \| `Manual / Blocked` |
-| **Discovery Evidence** | `<FE/API source file:line or capture-flow _map.json files; list [UNEXPLORED: reason] steps if any>` |
+| **Discovery Evidence** | `<FE/API source file:line or ui-scout _map.json files; list [UNEXPLORED: reason] steps if any>` |
 | **Grill Status** | `Draft` \| `Mode 1 Grilled` \| `Mode 2 Audited` |
 
 ---

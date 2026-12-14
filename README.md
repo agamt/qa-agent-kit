@@ -10,7 +10,7 @@ Unstructured AI prompting breaks down quickly on real test suites. Agents waste 
 
 QA Agent Kit solves those failure modes through four built-in engineering practices:
 
-- **Token-lean `O(1)` browser discovery:** `capture-flow.mjs` replaces click-by-click browser loops with a single local run that emits a compact 3-Layer Knowledge Map (`_map.json`, ~2–6 KB) and local semantic diffs (`_delta.json`, `--diff`).
+- **Token-lean `O(1)` browser discovery:** `ui-scout.mjs` replaces click-by-click browser loops with a single local run that emits a compact 3-Layer Knowledge Map (`_map.json`, ~2–6 KB) and local semantic diffs (`_delta.json`, `--diff`).
 - **Evidence-first defect rigor:** Agents must pass a 3-check Defect Confirmation Gate (`Confirmed Defect` vs `Pending Confirmation`), prove new assertions with a Can-Fail check, and obey a Zero-Production-Touch guardrail.
 - **Independent cross-model review (`/qa-grill`):** A 1-to-1 Scenario Contract pairs `scenarios/<domain>-<feature>.md` with `tests/<layer>/<domain>-<feature>.spec.ts` so a second model audits passing tests read-only for false greens and tautologies.
 - **CI-first portability:** Parallel-first execution, 3-Pattern Test Data Isolation, locked execution profiles (`1366x768`, `UTC`, `en-US`), and a thin Framework Adapter keep `core/` unchanged across projects.
@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 1. **Onboard (`core/05`):** Run `qa-snapshot.mjs`, answer the 3-question Stack Gate (`Q1` layers -> `Q2` framework -> `Q3` Playwright track), and seed `adapter/project-profile.md` plus `.env.example`.
-2. **Discover (`core/07`):** Run `capture-flow.mjs --discover "<url>"` to capture UI controls, portals (modals/toasts), tables, pagination, API JSON key schemas, and errors in one `_map.json` file.
+2. **Discover (`core/07`):** Run `ui-scout.mjs --discover "<url>"` to capture UI controls, portals (modals/toasts), tables, pagination, API JSON key schemas, and errors in one `_map.json` file.
 3. **Plan & Pre-Code Grill (`core/04`, `core/06`, `core/09`):** Sequence flows by dependency tier, score risk (`S1–S4`) and priority (`P0–P3`), write `scenarios/<domain>-<feature>.md`, and run `/qa-grill` Mode 1 before coding.
 4. **Author (`core/06`):** Implement isolated, parallel-safe tests matching the scenario spec IDs (`CHK-01`, `AUTH-01`) using verified selectors and anti-shallow assertions.
 5. **Triage & Patch (`core/01`):** Parse failures text-only (`parse-playwright-json.mjs`), classify `CAT-1..6`, prove root cause read-only, and patch the narrowest layer within a strict 2-attempt cap.
@@ -41,40 +41,24 @@ flowchart LR
 
 ---
 
-## Concrete Output Example (`capture-flow.mjs`)
+## Concrete Output Example (`ui-scout.mjs`)
 
-Instead of feeding raw HTML, 20 KB ARIA trees, or full API payloads to an LLM, `capture-flow.mjs` extracts only testable signals into `_map.json` (and `_delta.json` when comparing states):
+Instead of feeding raw HTML, 20 KB ARIA trees, or full API payloads to an LLM, `ui-scout.mjs` extracts only testable signals into `_map.json` (and `_delta.json` when comparing states):
 
 ```json
 {
-  "v": 1,
-  "meta": { "url": "https://app.example.com/reports/sales", "scope": "main+portals", "vp": "1366x768" },
+  "schemaVersion": 2,
+  "meta": {"complete": true, "truncated": false, "reasons": []},
   "ui": {
-    "interactive": [
-      { "role": "textbox", "name": "From Date", "type": "date", "loc": "getByLabel('From Date')", "flags": ["required"] },
-      { "role": "button", "name": "Apply Filter", "loc": "getByRole('button', { name: 'Apply Filter' })" },
-      { "role": "button", "name": "View", "loc": "getByRole('button', { name: 'View' })", "dup": 25 }
-    ],
-    "data": {
-      "tables": [
-        {
-          "loc": "table",
-          "cols": ["Order ID", "Date", "Total", "Actions"],
-          "rows": 25,
-          "sample": ["ORD-1024", "2026-12-01", "$142.50", "[btn:View, btn:Refund]"],
-          "pager": "1-25 of 240"
-        }
-      ]
-    },
-    "feedback": [{ "kind": "alert", "in": "portal", "loc": "[role='alert']", "text": "Date range max 90 days" }]
+    "interactive": [{"role":"button","name":"Apply","loc":"#apply","locStatus":"usable","disabled":false}],
+    "data": {"tables":[],"lists":[]}, "feedback":[], "modals":[]
   },
-  "net": [
-    { "m": "GET", "path": "/api/v1/reports/sales", "q": ["from", "to", "page"], "st": 200, "res": ["items[].id:str", "total:num"] }
-  ]
+  "net": [{"method":"GET","path":"/api/reports","st":200,"step":1}],
+  "err": []
 }
 ```
 
-When comparing two captures locally (`node qa-agent-kit/scripts/capture-flow.mjs --diff base.json curr.json`), the script separates expected **data drift** (row counts, totals) from **structure drift** (removed columns, missing buttons, API schema changes, new errors) without spending LLM tokens on comparison.
+When comparing two captures locally (`node qa-agent-kit/scripts/ui-scout.mjs --diff base.json curr.json`), the script separates expected **data drift** (row counts, totals) from **structure drift** (removed columns, missing buttons, API schema changes, new errors) without spending LLM tokens on comparison.
 
 ---
 
@@ -109,7 +93,7 @@ Copy `core/` unchanged into any new project:
 
 ### Portable Scripts: `scripts/` (Zero External Dependencies)
 
-- `scripts/capture-flow.mjs` — Runs Playwright discovery (`--discover` -> `_map.json`), batch flows (`--flow` -> `dumpMap` / `_delta.json`), local map diffing (`--diff`), `probe`, Level 3 `--export-state`, and PII redaction in isolated `<out>/<runId>/` folders.
+- `scripts/ui-scout.mjs` — Runs Playwright discovery (`--discover` -> `_map.json`), batch flows (`--flow` -> `dumpMap` / `_delta.json`), local map diffing (`--diff`), `probe`, Level 3 `--export-state`, and PII redaction in isolated `<out>/<runId>/` folders.
 - `scripts/parse-playwright-json.mjs` — Fail-closed Dual-Track parser (Playwright JSON & Cucumber JSON) emitting compact Markdown (exits `1` on `Fail`, `0` tests, global errors, or expired/invalid `@quarantine`, plus `--fail-on-flaky` and soft-assert detection).
 - `scripts/render-uat-html.mjs` — Optional printable ISTQB/UAT HTML/PDF exporter (`--html`, `--meta`) extracting masked screenshots into `reports/evidence/`.
 - `scripts/qa-snapshot.mjs` — Prints a compact polyglot workspace snapshot (branch, manifests/scripts, test counts, adapter status) in one turn.
@@ -158,7 +142,7 @@ Keep `adapter/project-*.md` (Zero-PII/Zero-Secret) tracked in Git as the team & 
    node qa-agent-kit/scripts/sync-wrappers.mjs --check
    ```
 3. Ask your AI agent to run Phase 0 onboarding (`core/05-project-onboarding.md`) and answer the Stack Gate (`Q1` layers -> `Q2` framework -> `Q3` Playwright track). The agent seeds `adapter/project-profile.md`, `adapter/project-lessons.md`, and `.env.example`.
-4. Verify orientation with `node qa-agent-kit/scripts/qa-snapshot.mjs`, then explore live screens anytime with `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"`.
+4. Verify orientation with `node qa-agent-kit/scripts/qa-snapshot.mjs`, then explore live screens anytime with `node qa-agent-kit/scripts/ui-scout.mjs --discover "<url>"`.
 
 Keep `.env`, `.auth/`, `evals/`, `reports/`, `test-results/`, and `capture-output/` gitignored (already configured in `qa-agent-kit/.gitignore`). For detailed daily workflows, model routing tips, and copy-paste prompts, see [HOW-TO-USE.md](./HOW-TO-USE.md).
 
@@ -205,7 +189,7 @@ This table credits the source skills and concepts consolidated into `qa-agent-ki
 | `business-flow-sequencing` | 5-Tier topological dependency & Wave `P0–P3` model | `core/04-core-qa-thinking.md` |
 | `bdd-coverage-gap-audit` | `Confirmed Defect` 3-check gate, 5-Layer audit, Risk Severity | `core/00-qa-principles.md` (§3), `core/04-core-qa-thinking.md` (§4), `core/06-test-authoring-and-audit.md` |
 | Anti-shallow testing patterns | Whole-state & state-retention assertion patterns | `core/06-test-authoring-and-audit.md` |
-| Script-first browser runner & 3-Layer Knowledge Map | `O(1)` discovery (`_map.json` 4 Universal Blocks + portals), semantic `--diff` / `_delta.json`, Level 1–3 Escalation Ladder, `flow.json` DSL, 1x retry | `core/07-script-first-browser-runner.md` & `scripts/capture-flow.mjs` |
+| Script-first browser runner & 3-Layer Knowledge Map | `O(1)` discovery (`_map.json` 4 Universal Blocks + portals), semantic `--diff` / `_delta.json`, Level 1–3 Escalation Ladder, `flow.json` DSL, 1x retry | `core/07-script-first-browser-runner.md` & `scripts/ui-scout.mjs` |
 | `IDEAS-senior-qa-rigor.md` (`100x-engineer-skill` adaptation) | Tiered rigor (`Fast` vs `Senior Rigor`), Pre-Code Atomic Contract, Retry Cap = 2, Stop & Escalate (`Needs Human`), Can-Fail/Anti-Flake proof | `core/00-qa-principles.md`, `core/02-qa-release-check.md`, `core/06-test-authoring-and-audit.md`, `templates/project-profile.*.md` |
 | `Self-Improving-Missed-Cases-Loop` | `Missed-Case` rolling-log category, anti-PII hygiene, `project-lessons.md` pre-read in planning, concrete repro spec, token-lean 1-pass Adversarial Review, risk-based model hints | `core/00-qa-principles.md`, `core/02-qa-release-check.md`, `core/03-lessons-and-review.md`, `core/06-test-authoring-and-audit.md`, `templates/project-lessons.md`, `wrappers/antigravity/skills/qa-planning-and-audit/SKILL.md` |
 | `grill-me` (Matt Pocock adaptation) | Zero-dependency `/qa-grill` (Mode 1 Pre-Code Scenario Grill, Mode 2 Post-Pass Cross-Model Audit, read-only Human Gate) & 1-to-1 Scenario Contract | `core/06-test-authoring-and-audit.md` (§0.1), `core/09-qa-grill.md`, `templates/scenario-spec.md`, `wrappers/antigravity/skills/qa-grill/SKILL.md` |

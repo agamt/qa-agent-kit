@@ -25,7 +25,7 @@ Whenever entering a new project or starting a new automation workspace, run read
    - `project-lessons.md` (empty rolling log using the 4 categories in `03-lessons-and-review.md`)
    - `project-domain-map.md` (optional — topological sequence, value chains, prioritization waves, endpoint-map wiring)
    - `project-testing-patterns.md` (optional — concrete framework/UI code patterns for this project)
-6. **Optional Live Page Discovery Setup:** Complete the 5-question onboarding checklist in `07-script-first-browser-runner.md` §6 if the project needs script-first DOM & API contract discovery (`../scripts/capture-flow.mjs --discover` -> `_map.json`).
+6. **Optional Live Page Discovery Setup:** Complete the 5-question onboarding checklist in `07-script-first-browser-runner.md` §6 if the project needs script-first DOM & API contract discovery (`../scripts/ui-scout.mjs --discover` -> `_map.json`).
 
 ---
 

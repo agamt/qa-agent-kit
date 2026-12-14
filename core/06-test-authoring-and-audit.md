@@ -10,7 +10,7 @@ Framework-agnostic methodology for coverage gap audits, high-signal regression a
 For `Senior Rigor Track` (`P0/P1`, `S1/S2`, new core scenarios, major refactors — skip for `Fast Track` 1-line tweaks or `P2–P3`), write a **4-line Pre-Code Contract** first:
 1. **Break Target ("Name the Break"):** Concrete production defect that would make this test fail.
 2. **Isolation Pattern:** Shared-Seed Read | Unique Create | Self-Provisioned Mutate (§4) + teardown guarantee.
-3. **Strict Locator Source:** Verified app source or `capture-flow.mjs --discover` selector (no positional index unless order is under test).
+3. **Strict Locator Source:** Verified app source or `ui-scout.mjs --discover` selector (no positional index unless order is under test).
 4. **Expected Final State & Outside Judge:** Observable UI + API/reload persistence proof, plus non-model validation signal (can-fail proof, backend unit test, or DTO match).
 
 ### 0.1 1-to-1 Scenario Contract & Naming Convention
@@ -63,7 +63,7 @@ Author in this order for readability, while keeping every scenario standalone an
 6. **Post-Deletion Search Audit:** Search deleted entity after confirmation and assert `rowCount === 0`.
 7. **Per-Column Headers & Readable Logs:** Assert each column header individually; log human-readable pagination strings.
 8. **Real Binary Fixtures:** Use real fixture files with explicit MIME types for uploads.
-9. **Verified Selectors Only:** Read frontend source first; for live DOM/API checks, run `../scripts/capture-flow.mjs --discover` (`_map.json`) or `dumpMap`/`probe` per `07-script-first-browser-runner.md` (clean `err`, max 1x retry).
+9. **Verified Selectors Only:** Read frontend source first; for live DOM/API checks, run `../scripts/ui-scout.mjs --discover` (`_map.json`) or `dumpMap`/`probe` per `07-script-first-browser-runner.md` (clean `err`, max 1x retry).
 10. **Report Data Integrity:** Apply the full **5-Layer Report Baseline** in `§1` Layer 3 (virtualized headers, row SSOT + mutual exclusivity, detail parity, parsed CSV/Excel export).
 
 ### 3.1 Universal Determinism Idioms (Syntax per Framework Adapter `§A11`)

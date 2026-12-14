@@ -25,7 +25,7 @@ flowchart LR
 | `core/00..07, 09` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, audit, browser runner, dan `/qa-grill` | **Portabel** (jangan diubah per project) |
 | `adapter/project-*.md` | Profil repo, command lokal, *lessons learned*, domain map, dan pola testing khusus project aktif (Zero-PII/Secret) | **Per-Project** (di-commit ke Git sebagai SSOT tim & CI; hanya `adapter/*.local.md` yang di-gitignore) |
 | `templates/` | Template starter untuk `adapter/project-*.md`, `scenario-spec.md`, `test-completion-report.md` (ISTQB 2-Tier), `optional-skills/`, plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
-| `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `render-uat-html`, `run-qa-checks`, `capture-flow`, `sync-wrappers`, + `__tests__/`) | **Portabel** |
+| `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `render-uat-html`, `run-qa-checks`, `ui-scout`, `sync-wrappers`, + `__tests__/`) | **Portabel** |
 | `wrappers/antigravity/` | Rule dan skill tipis (*SSOT*) yang disinkronkan ke `.agents/` | **Portabel** |
 
 ---
@@ -64,7 +64,7 @@ Agar `qa-agent-kit` bisa dipakai di **semua IDE AI** (Antigravity, Kiro, Cursor,
 |---|---|---|
 | **`M0` — Local Script (`0-Token`)** | Orientasi workspace, scan DOM/API, parse report JSON, cek static/forbidden/traceability (`scripts/`) | Skrip Node.js lokal (tanpa LLM) |
 | **`M1` — Fast / Economy** *(Worker · `Low–Medium effort`)* | **Phase 3–4 (Execute):** coding `.spec.ts` dari `scenarios/*.md` yang sudah disetujui, perbaikan mekanis 1-file (`CAT-3A/3B/5`), run test & buat report | Antigravity: `Hydrogen Low` · Claude: `Haiku` · Gemini: `Flash Lite/Flash` · OpenAI: `Mini` |
-| **`M2` — Standard / Balanced** *(Planner · `Medium effort`)* | **Phase 0–2 (Plan & Discover):** onboarding `adapter/`, eksplorasi multi-step (`capture-flow.mjs --flow`), analisa QA Thinking, Shift-Left `@api`/`@ui`, tulis `scenarios/*.md`, & triage normal | Antigravity: `Hydrogen Normal` · Claude: `Sonnet` · Gemini: `Pro/Standard` · OpenAI: `GPT Standard` |
+| **`M2` — Standard / Balanced** *(Planner · `Medium effort`)* | **Phase 0–2 (Plan & Discover):** onboarding `adapter/`, eksplorasi multi-step (`ui-scout.mjs --flow`), analisa QA Thinking, Shift-Left `@api`/`@ui`, tulis `scenarios/*.md`, & triage normal | Antigravity: `Hydrogen Normal` · Claude: `Sonnet` · Gemini: `Pro/Standard` · OpenAI: `GPT Standard` |
 | **`M3` — Deep / Frontier** *(Auditor / Complex Planner · `High effort`)* | **Audit & Deep RCA:** `/qa-grill` Mode 1 & Mode 2 (khusus `P0/S1`, idealnya beda keluarga model), 5-layer coverage audit, RCA lintas layer (`CAT-1`/`CAT-6`), bukti `Confirmed Defect`, & perencanaan alur kritikal (`P0/S1`) | Antigravity: `Neon Normal/High` · Claude: `Opus` · Gemini: `Ultra/High-Reasoning` · OpenAI: `o-series/Reasoning` |
 
 > **Catatan Referensi untuk AI:** `M0–M3` adalah panduan kapabilitas (*advisory*) untuk user/orchestrator, **bukan** perintah tool atau flag runtime. AI tidak perlu menolak tugas karena tidak tahu tier modelnya sendiri — cukup jalankan fase aktif sesuai aturan, lalu sarankan pindah tier (`M2` -> `M1` atau eskalasi ke `M3`) di catatan checkpoint/`Needs Human` bila perlu.
@@ -72,7 +72,7 @@ Agar `qa-agent-kit` bisa dipakai di **semua IDE AI** (Antigravity, Kiro, Cursor,
 ### Tips Strategi Hemat Token (Teruji di Lapangan)
 1. **Selalu `Planner (M2/M3)` → `Fresh Session` → `Worker (M1)`:** Hindari memakai `M1` (*Fast/Low*) untuk Phase 0–2 (eksplorasi & desain skenario) karena cenderung boros retry dan sering melewatkan sinyal `@api`, edge case, atau format kontrak. Kunci dulu cetak biru di `scenarios/<domain>-<feature>.md` memakai **`M2`/`M3`**, lalu buka **fresh session** dengan **`M1`** (yang hanya memuat spec terkait, `_map.json`, dan POM/fixture langsungnya) untuk implementasi `.spec.ts` yang bersifat mekanis agar konteks tetap kecil dan mencegah *agent drift*.
 2. **Pakai `M3` Hanya untuk Audit *Read-Only* (`/qa-grill`) & Deep RCA:** Karena `/qa-grill` Mode 1 & Mode 2 hanya membaca file `scenarios/*.md`, `.spec.ts`, `git diff`, dan hasil parser teks di disk (tanpa mengulang eksplorasi browser), biaya token **`M3`** tetap sangat kecil tetapi efektif menangkap *blind spot* dan *false green* pada fitur `P0/S1`.
-3. **Utamakan `M0` (Skrip Lokal) Sebelum LLM:** Selalu jalankan `qa-snapshot.mjs`, `capture-flow.mjs`, `parse-playwright-json.mjs`, dan `run-qa-checks.mjs` agar AI hanya membaca ringkasan teks kecil (`~2–6 KB`), bukan HTML atau JSON mentah puluhan megabyte.
+3. **Utamakan `M0` (Skrip Lokal) Sebelum LLM:** Selalu jalankan `qa-snapshot.mjs`, `ui-scout.mjs`, `parse-playwright-json.mjs`, dan `run-qa-checks.mjs` agar AI hanya membaca ringkasan teks kecil (`~2–6 KB`), bukan HTML atau JSON mentah puluhan megabyte.
 4. **Hemat Kuota dengan Batas 2x Retry:** Jika **`M1`** gagal 2 kali berturut-turut pada error yang sama, jangan terus mengulang di `M1` — segera hentikan dan eskalasi ke **`M2`** (atau **`M3`** untuk RCA lintas file).
 
 ### Aturan Sesi & Wave
@@ -135,7 +135,7 @@ Gunakan alur ini agar skenario mudah dibaca non-developer dan hasil test PASS di
 | `qa-snapshot.mjs` | Orientasi workspace saat memulai sesi (<= 1.5 KB) | `node qa-agent-kit/scripts/qa-snapshot.mjs` |
 | `parse-playwright-json.mjs` | Parser fail-closed untuk Playwright JSON & Cucumber JSON (exit `1` pada `Fail`, `0` test, atau `@quarantine` kadaluarsa) + ekspor HTML/PDF (`--html`, `--meta`) | `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json` |
 | `run-qa-checks.mjs` | Menggabungkan static check, `--check-forbidden`, dan `--check-traceability` dalam 1 perintah | `node qa-agent-kit/scripts/run-qa-checks.mjs --fail-fast --check-forbidden --check-traceability "<cmd1>"` |
-| `capture-flow.mjs` | 3-Layer Knowledge Map (`_map.json`), flow capture (`_delta.json`), local `--diff`, dan `probe` | `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"` |
+| `ui-scout.mjs` | 3-Layer Knowledge Map (`_map.json`), flow capture (`_delta.json`), local `--diff`, dan `probe` | `node qa-agent-kit/scripts/ui-scout.mjs --discover "<url>"` |
 | `sync-wrappers.mjs` | Menyinkronkan wrapper ke `.agents/` dan mengecek parity SHA-256 | `node qa-agent-kit/scripts/sync-wrappers.mjs --check` |
 
 ### Arsip Report per Run (`REPORT_HISTORY=true`)
@@ -175,9 +175,9 @@ node qa-agent-kit/scripts/parse-playwright-json.mjs --reindex   # sinkronkan ind
 - **Authoring 1 Wave (`M2` Plan → `M1` Execute):**
   > "Kerjakan authoring Wave [N] untuk fitur [<domain>-<feature>]. Buat kontrak `scenarios/<domain>-<feature>.md` dulu (pisahkan `P0–P3` & `S1–S4`, sertakan `Discovery Evidence`) sebelum menulis kode test, verifikasi 1 spec terisolasi dulu sebelum folder gate, dan akhiri dengan `run-qa-checks.mjs --check-forbidden --check-traceability` serta qa-release-check."
 - **Pelajari Halaman Baru & Usulkan Skenario (Ramah Non-Teknis):**
-  > "Pelajari halaman/alur `[URL halaman, mis. Checkout atau Report]` menggunakan `capture-flow.mjs` (`--discover`, lalu lanjutkan `--flow` untuk multi-step wizard sesuai batas mutasi). Jelaskan tombol, tabel, dan API dalam bahasa biasa, tandai langkah yang belum terjangkau sebagai `[UNEXPLORED]`, pisahkan `P0–P3` dari `S1–S4`, lalu tuliskan kontrak skenarionya ke `scenarios/<domain>-<feature>.md`."
+  > "Pelajari halaman/alur `[URL halaman, mis. Checkout atau Report]` menggunakan `ui-scout.mjs` (`--discover`, lalu lanjutkan `--flow` untuk multi-step wizard sesuai batas mutasi). Jelaskan tombol, tabel, dan API dalam bahasa biasa, tandai langkah yang belum terjangkau sebagai `[UNEXPLORED]`, pisahkan `P0–P3` dari `S1–S4`, lalu tuliskan kontrak skenarionya ke `scenarios/<domain>-<feature>.md`."
 - **Cek Perubahan Halaman / Bandingkan Versi (`--diff`):**
-  > "Bandingkan peta halaman `[URL halaman]` hari ini dengan peta sebelumnya menggunakan `capture-flow.mjs --diff`. Beri tahu saya dalam bahasa awam apakah hanya data yang berubah atau ada kolom tabel, tombol, atau API yang rusak."
+  > "Bandingkan peta halaman `[URL halaman]` hari ini dengan peta sebelumnya menggunakan `ui-scout.mjs --diff`. Beri tahu saya dalam bahasa awam apakah hanya data yang berubah atau ada kolom tabel, tombol, atau API yang rusak."
 - **Scenario Grill / Cross-Model Audit (`/qa-grill`):**
   > "Jalankan `/qa-grill checkout-cart` secara read-only. Cek `scenarios/checkout-cart.md` terhadap pasangan `.spec.ts`, `git diff`, dan hasil report terbaru, lalu tampilkan temuan bernomor beserta rekomendasi jawaban."
 
@@ -211,7 +211,7 @@ node qa-agent-kit/scripts/parse-playwright-json.mjs --reindex   # sinkronkan ind
 - **`RCA`:** *Root Cause Analysis* (analisa akar masalah berbasis bukti kode/log).
 - **`SIT` / `PRD`:** *System Integration Testing* / *Product Requirements Document*.
 - **`POM` / `BDD` / `DTO`:** *Page Object Model* / *Behavior-Driven Development* / *Data Transfer Object*.
-- **`_map.json` (3-Layer Knowledge Map):** Peta ringkas satu halaman aplikasi yang dibuat `capture-flow.mjs` (berisi daftar tombol/form, struktur tabel/data, popup/pesan error, skema API tanpa data sensitif, dan error sistem) agar AI akurat sekaligus hemat token.
+- **`_map.json` (3-Layer Knowledge Map):** Peta ringkas satu halaman aplikasi yang dibuat `ui-scout.mjs` (berisi daftar tombol/form, struktur tabel/data, popup/pesan error, skema API tanpa data sensitif, dan error sistem) agar AI akurat sekaligus hemat token.
 - **`_delta.json` (*Data Drift* vs *Structure Drift*):** Ringkasan perubahan otomatis dari skrip lokal yang membedakan perubahan angka/transaksi biasa (*data drift*) dari kerusakan kolom, tombol, atau API (*structure drift*).
 - **`CI` / `PR` / `RC`:** *Continuous Integration* / *Pull Request* / *Release Candidate*.
 - **`EP / BVA`:** *Equivalence Partitioning & Boundary Value Analysis* — teknik menguji perwakilan kelompok input valid/tidak valid serta angka tepat di batas minimum/maksimum (`min-1, min, max, max+1`).

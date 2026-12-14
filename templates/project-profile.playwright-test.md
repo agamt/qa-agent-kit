@@ -33,7 +33,7 @@ Defaults: adapter §A1. List only verified project scripts that differ.
 - **Flakiness proof (`repeat_command` — `Senior Rigor Track` / intermittent fixes):** `npx playwright test <path/to/file.spec.ts> --grep "<test title>" --repeat-each=3`
 - **Tag / tier run:** `npx playwright test --grep "@smoke"` (or `--project=<tier-project>`)
 - **Text-only failure inspection:** Run `npx playwright test ...` without `--reporter` CLI overrides (so `playwright.config.ts` writes `<REPORT_DIR>/results.json`, default `reports/results.json`, alongside `reports/html/` and `reports/junit.xml`), then inspect via `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json` (add `--html reports/triage-report.html` for a printable HTML/PDF stakeholder summary; never dump raw JSON/HTML reports or failure screenshots into LLM context).
-- **Script-first live DOM & API discovery (`_map.json`):** `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>"` (local structure diff: `--diff <base.json> <curr.json>`)
+- **Script-first live DOM & API discovery (`_map.json`):** `node qa-agent-kit/scripts/ui-scout.mjs --discover "<url>"` (local structure diff: `--diff <base.json> <curr.json>`)
 - **Endpoint-to-UI map refresh (if configured):** `npm run map:endpoints`
 
 ## 4. Recommended Pure `@playwright/test` Project Layout

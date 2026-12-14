@@ -28,7 +28,7 @@
 - **Targeted scenario / profile run:** `npm run test:<profile>` or `npm run test:<profile> -- --name "<scenario>"` (never invoke `cucumber-js <file>` without `--profile` if `default` defines full-suite paths)
 - **Flakiness proof (`repeat_command` — `Senior Rigor Track`):** `<e.g. run targeted scenario 2x back-to-back after state_reset_command>`
 - **Text-only failure parser (fail-closed):** `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/json/cucumber-report.json` (or project `npm run report:failures`; never read raw `reports/json/*.json`, `screenshots/*.png`, or `reports/html/**`)
-- **Script-first live DOM & API discovery (`_map.json`):** `node qa-agent-kit/scripts/capture-flow.mjs --discover "<url>" --out "<temp-dir>"` (local structure diff: `--diff <base.json> <curr.json>`)
+- **Script-first live DOM & API discovery (`_map.json`):** `node qa-agent-kit/scripts/ui-scout.mjs --discover "<url>" --out "<temp-dir>"` (local structure diff: `--diff <base.json> <curr.json>`)
 - **Endpoint-to-UI map refresh (if configured):** `npm run map:endpoints`
 - **Harness contract tests (if applicable):** `<e.g. npx vitest run ...>`
 
