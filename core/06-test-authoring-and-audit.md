@@ -15,10 +15,11 @@ For `Senior Rigor Track` (`P0/P1`, `S1/S2`, new core scenarios, major refactors 
 
 ### 0.1 1-to-1 Scenario Contract & Naming Convention
 
-- **No Batch Filenames:** Never name scenario files after waves (`wave2-scenario-spec.md`). Keep `Wave 1–4` strictly as backlog labels.
+- **Naming:** Waves label backlog items only. Never use wave filenames.
 - **1-to-1 Mirroring:** `scenarios/<domain>-<feature>.md` (from `../templates/scenario-spec.md` with mandatory `Requirement / Contract Ref`) <-> `tests/<layer>/<domain>-<feature>.<ext>` (or `src/features/<layer>/<domain>-<feature>.feature`).
-- **Identical Scenario IDs:** Use the exact same ID (`CHK-01`, `AUTH-01`) in both spec and test titles so `run-qa-checks.mjs --check-traceability` and `/qa-grill` (`09`) verify parity deterministically.
-- **1 File, 2 Layers:** Top = 1 plain-language Mermaid diagram (8–12 nodes max); bottom = text blocks per ID (`Tags`, `Data & Isolation`, `Steps`, `Expected`).
+- **Traceability:** Match scenario IDs (e.g., `CHK-01`) exactly across spec and test titles for `run-qa-checks.mjs --check-traceability` and `/qa-grill`.
+- **Spec layout:** One plain-language Mermaid diagram (8–12 nodes max), then `Tags`, `Data & Isolation`, `Steps`, `Expected` per ID.
+- **Verify one tier per scenario by priority** (`04` §6): P0 → `@smoke`, P1 → `@critical`, P2–P3 → `@regression`.
 - **Spec-Before-Code Gate (Non-Negotiable):** Draft `scenarios/<domain>-<feature>.md` (with separate `Priority` & `Risk Severity`, `Testability / Discovery`, and `Discovery Evidence`) and offer `/qa-grill <domain>-<feature>` (Mode 1) **before** creating or editing any `tests/<layer>/<domain>-<feature>.*` or `.feature` file.
 
 ## 1. 5-Layer Coverage Gap Audit Matrix

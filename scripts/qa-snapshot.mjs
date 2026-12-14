@@ -119,10 +119,54 @@ export const KIT_TOKEN_CAPS = {
   alwaysOnRule: 850,
 };
 
+const REVIEW_AT = { coreTotal: 14450, coreFile: 2250, rule: 750, path: 7500 };
+
 function countMarkdownTokens(text) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return 0;
   return Math.round(trimmed.split(/\s+/).length * 1.3);
+}
+
+function wrapperTokens(cwd, kitDir, ...parts) {
+  const installed = path.join(cwd, '.agents', ...parts);
+  const portable = kitDir && path.join(kitDir, 'wrappers', 'antigravity', ...parts);
+  const file = fs.existsSync(installed) ? installed : portable;
+  if (!file) return null;
+  try {
+    return countMarkdownTokens(fs.readFileSync(file, 'utf8')) || null;
+  } catch {
+    return null;
+  }
+}
+
+function summarizePaths(cwd, kitDir, rule, modules) {
+  if (!rule || !modules.has('00')) return 'unavailable (need rule + 00)';
+  const base = rule + modules.get('00');
+  const skill = (name) => wrapperTokens(cwd, kitDir, 'skills', name, 'SKILL.md');
+  const triage = skill('qa-triage-gate');
+  const planning = skill('qa-planning-and-audit');
+  const routes = [
+    ['triage', triage, '01', '02'],
+    ['triage+lessons', triage, '01', '02', '03'],
+    ['authoring', planning, '06', '02'],
+    ['thinking', planning, '04'],
+    ['onboarding', planning, '05'],
+    ['discovery', planning, '07'],
+    ['grill', skill('qa-grill'), '09', '06§0.1', '06§4'],
+  ];
+  let peak = 0;
+  let peakName = '';
+  const estimates = routes.map(([name, wrapper, ...tags]) => {
+    if (!wrapper || tags.some((tag) => !modules.has(tag))) return `${name}=n/a`;
+    const total = tags.reduce((sum, tag) => sum + modules.get(tag), base + wrapper);
+    if (total > peak) {
+      peak = total;
+      peakName = name;
+    }
+    return `${name}=${total}${total >= REVIEW_AT.path ? ' [REVIEW]' : ''}`;
+  });
+  const maximum = peak ? `${peakName}:${peak}` : 'n/a';
+  return `base(rule+00)=${base}, max=${maximum}, review>=${REVIEW_AT.path} | ${estimates.join(', ')}`;
 }
 
 export function readKitBudget(cwd) {
@@ -134,6 +178,8 @@ export function readKitBudget(cwd) {
   let coreWords = 0;
   let maxFileTokens = 0;
   let maxFileTag = '-';
+  const modules = new Map();
+  const reviews = [];
 
   if (kitDir) {
     const coreDir = path.join(kitDir, 'core');
@@ -152,9 +198,21 @@ export function readKitBudget(cwd) {
             const words = trimmed.split(/\s+/).length;
             coreWords += words;
             const fileTok = Math.round(words * 1.3);
+            const tag = entry.name.replace(/\.md$/, '').split('-')[0];
+            modules.set(tag, fileTok);
+            if (fileTok >= REVIEW_AT.coreFile && fileTok <= KIT_TOKEN_CAPS.coreMaxFile) {
+              reviews.push(`${tag}:${fileTok}>=${REVIEW_AT.coreFile}`);
+            }
+            // Grill Mode 1 reads the scenario contract and data isolation sections.
+            if (tag === '06') {
+              for (const section of text.split(/(?=^#{2,3} )/m)) {
+                const heading = section.match(/^#{2,3} (0\.1|4)\.?\s/);
+                if (heading) modules.set(`06§${heading[1]}`, countMarkdownTokens(section));
+              }
+            }
             if (fileTok > maxFileTokens) {
               maxFileTokens = fileTok;
-              maxFileTag = entry.name.split('-')[0] || entry.name.replace(/\.md$/i, '');
+              maxFileTag = tag;
             }
           }
         }
@@ -166,19 +224,14 @@ export function readKitBudget(cwd) {
 
   const coreTokens = Math.round(coreWords * 1.3);
 
-  const ruleCandidates = [
-    path.join(cwd, '.agents', 'rules', 'qa-kit-core.md'),
-    ...(kitDir ? [path.join(kitDir, 'wrappers', 'antigravity', 'rules', 'qa-kit-core.md')] : []),
-  ];
-  const rulePath = ruleCandidates.find((p) => fs.existsSync(p));
-  let ruleTokens = null;
-  if (rulePath) {
-    try {
-      ruleTokens = countMarkdownTokens(fs.readFileSync(rulePath, 'utf8'));
-    } catch {
-      ruleTokens = null;
-    }
+  const ruleTokens = wrapperTokens(cwd, kitDir, 'rules', 'qa-kit-core.md');
+  if (coreTokens >= REVIEW_AT.coreTotal && coreTokens <= KIT_TOKEN_CAPS.coreTotal) {
+    reviews.push(`CORE>=${REVIEW_AT.coreTotal}`);
   }
+  if (ruleTokens >= REVIEW_AT.rule && ruleTokens <= KIT_TOKEN_CAPS.alwaysOnRule) {
+    reviews.push(`RULE>=${REVIEW_AT.rule}`);
+  }
+  const reviewSuffix = reviews.length ? ` [REVIEW] ${reviews.join(', ')}` : '';
 
   const overCaps = [];
   if (coreTokens > KIT_TOKEN_CAPS.coreTotal) overCaps.push(`CORE>${KIT_TOKEN_CAPS.coreTotal}`);
@@ -214,7 +267,9 @@ export function readKitBudget(cwd) {
 
   const maxPart = coreFiles > 0 ? `, max ${maxFileTag}:${maxFileTokens}/${KIT_TOKEN_CAPS.coreMaxFile}` : '';
   const rulePart = ruleTokens !== null ? ` | rule ~${ruleTokens}/${KIT_TOKEN_CAPS.alwaysOnRule} tok` : '';
-  return `core ${coreFiles}f/${coreLines}L (~${coreTokens}/${KIT_TOKEN_CAPS.coreTotal} tok${maxPart})${rulePart}${overSuffix} | lessons ${lessonsSummary}`;
+  const budget = `core ${coreFiles}f/${coreLines}L (~${coreTokens}/${KIT_TOKEN_CAPS.coreTotal} tok${maxPart})${rulePart}${overSuffix}${reviewSuffix} | lessons ${lessonsSummary}`;
+  if (!kitDir) return budget;
+  return `${budget}\n- Kit paths (~tok, excludes project context): ${summarizePaths(cwd, kitDir, ruleTokens, modules)}`;
 }
 
 function trimToBytes(text, maxBytes) {

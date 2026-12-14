@@ -73,6 +73,10 @@ Agar `qa-agent-kit` bisa dipakai di **semua IDE AI** (Antigravity, Kiro, Cursor,
 1. **Selalu `Planner (M2/M3)` → `Fresh Session` → `Worker (M1)`:** Hindari memakai `M1` (*Fast/Low*) untuk Phase 0–2 (eksplorasi & desain skenario) karena cenderung boros retry dan sering melewatkan sinyal `@api`, edge case, atau format kontrak. Kunci dulu cetak biru di `scenarios/<domain>-<feature>.md` memakai **`M2`/`M3`**, lalu buka **fresh session** dengan **`M1`** (yang hanya memuat spec terkait, `_map.json`, dan POM/fixture langsungnya) untuk implementasi `.spec.ts` yang bersifat mekanis agar konteks tetap kecil dan mencegah *agent drift*.
 2. **Pakai `M3` Hanya untuk Audit *Read-Only* (`/qa-grill`) & Deep RCA:** Karena `/qa-grill` Mode 1 & Mode 2 hanya membaca file `scenarios/*.md`, `.spec.ts`, `git diff`, dan hasil parser teks di disk (tanpa mengulang eksplorasi browser), biaya token **`M3`** tetap sangat kecil tetapi efektif menangkap *blind spot* dan *false green* pada fitur `P0/S1`.
 3. **Utamakan `M0` (Skrip Lokal) Sebelum LLM:** Selalu jalankan `qa-snapshot.mjs`, `ui-scout.mjs`, `parse-playwright-json.mjs`, dan `run-qa-checks.mjs` agar AI hanya membaca ringkasan teks kecil (`~2–6 KB`), bukan HTML atau JSON mentah puluhan megabyte.
+
+   Pada snapshot, `[REVIEW]` menandai estimasi mulai 14.450 untuk total core, 2.250 per modul, 750 untuk rule, atau 7.500 per jalur. `[OVER CAP]` berlaku bila total core melampaui 17.000, modul melampaui 2.500, atau rule melampaui 850. Peringatan jalur bersifat informatif.
+
+   `Kit paths` menjumlahkan estimasi (kata × 1,3) untuk rule, modul 00, wrapper aktif, dan modul tugas. Triage dan authoring mencakup verifikasi 02. `triage+lessons` menambah 03. Grill Mode 1 mencakup 09 serta 06 §0.1 dan §4. `n/a` berarti ada komponen yang tidak dapat diukur. Hitung profil, isi lessons proyek, adapter, dan keluaran tool terpisah saat mengevaluasi sesi aktual.
 4. **Hemat Kuota dengan Batas 2x Retry:** Jika **`M1`** gagal 2 kali berturut-turut pada error yang sama, jangan terus mengulang di `M1` — segera hentikan dan eskalasi ke **`M2`** (atau **`M3`** untuk RCA lintas file).
 
 ### Aturan Sesi & Wave

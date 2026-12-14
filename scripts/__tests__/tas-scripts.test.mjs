@@ -489,6 +489,55 @@ test('qa-snapshot: readKitBudget enforces Two-Tier Token Budget caps (17000 tota
   }
 });
 
+test('qa-snapshot: review thresholds are inclusive and installed skills override portable copies', () => {
+  const dir = makeTmpDir('qa-review-');
+  function writeWords(file, count) {
+    const target = path.join(dir, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, 'word '.repeat(count));
+  }
+  try {
+    writeWords('core/00-base.md', 1731);
+    writeWords('core/06-author.md', 1500);
+    writeWords('core/02-check.md', 961);
+    for (const id of ['01', '03', '04', '05']) writeWords(`core/${id}-task.md`, 1730);
+    writeWords('core/07-scout.md', 3);
+    writeWords('wrappers/antigravity/rules/qa-kit-core.md', 577);
+    const planning = 'skills/qa-planning-and-audit/SKILL.md';
+    writeWords(`wrappers/antigravity/${planning}`, 1000);
+    const portable = readKitBudget(dir);
+    assert.match(portable, /14450\/17000/);
+    assert.match(portable, /\[REVIEW\] 00:2250>=2250, CORE>=14450, RULE>=750/);
+    assert.match(portable, /base\(rule\+00\)=3000, max=authoring:7499/);
+    assert.match(portable, /authoring=7499, /);
+    assert.match(portable, /triage=n\/a/);
+    writeWords(`.agents/${planning}`, 1001);
+    const installed = readKitBudget(dir);
+    assert.match(installed, /authoring=7500 \[REVIEW\]/);
+    assert.doesNotMatch(installed, /OVER CAP/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('qa-snapshot: grill includes only the contract and isolation sections, missing sections report n/a', () => {
+  const dir = makeTmpDir('qa-grill-path-');
+  try {
+    for (const file of ['core/00-base.md', 'core/09-grill.md', '.agents/rules/qa-kit-core.md', '.agents/skills/qa-grill/SKILL.md']) {
+      const target = path.join(dir, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, 'one');
+    }
+    const authoring = path.join(dir, 'core/06-author.md');
+    fs.writeFileSync(authoring, '### 0.1 Contract\r\n## 1. Skip this section\r\n');
+    assert.match(readKitBudget(dir), /grill=n\/a/);
+    fs.appendFileSync(authoring, '## 4. Isolation\r\n## 5. Skip this too');
+    assert.match(readKitBudget(dir), /grill=12\b/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('parse-playwright-json: REPORT_HISTORY default off writes latest only without runs/', () => {
   const dir = makeTmpDir('qa-hist-off-');
   try {

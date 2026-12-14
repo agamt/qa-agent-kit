@@ -36,10 +36,10 @@ flowchart TD
 ## 2. Scenario Contract (AI & Audit Layer — Text Only)
 
 Use the exact `<PREFIX>-NN` ID in both this section and the test title (`test('<PREFIX>-01: ...')`).
-Every scenario must declare 1 tier tag (`@smoke` \| `@critical` \| `@regression`), 1 layer tag (`@ui` \| `@api` \| `@mobile`), and outcome tag (`@positive` \| `@negative`), plus `@mutating` if it writes data.
+Choose exactly one tier from Priority (P0 → `@smoke`, P1 → `@critical`, P2–P3 → `@regression`). Add one layer tag (`@ui` \| `@api` \| `@mobile`), one outcome tag (`@positive` \| `@negative`), and `@mutating` if the scenario writes data.
 
 ### `<PREFIX>-01`: `<Short scenario title — Happy Path>`
-- **Tags:** `@critical` `@ui` `@positive` `@mutating`
+- **Tags:** `@smoke` `@ui` `@positive` `@mutating`
 - **Data & Isolation:** `<Shared-Seed Read | Unique Create (<prefix>-<TEST_RUN_ID>) | Self-Provisioned Mutate + API teardown>`
 - **Steps:**
   1. `<Precondition / entry action>`
