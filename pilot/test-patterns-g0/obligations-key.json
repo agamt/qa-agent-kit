@@ -1,0 +1,36 @@
+{
+  "review": "Draft transcribed from Astra R1 and Neon R2, pending human review",
+  "checkout": {
+    "quantity": {
+      "presence": {"missing":"REJECT"},
+      "bva3": {"0":"REJECT","1":"ACCEPT","2":"ACCEPT","99":"ACCEPT","100":"ACCEPT","101":"REJECT"},
+      "ep": {"below":"REJECT","inside":"ACCEPT","above":"REJECT"}
+    },
+    "coupon": {
+      "decision": {"00":"NOT_ELIGIBLE","01":"NOT_ELIGIBLE","10":"NOT_ELIGIBLE","11":"ELIGIBLE"}
+    }
+  },
+  "leave": {
+    "requestedDays": {
+      "bva3": {"0":"REJECT","1":"ACCEPT","2":"ACCEPT","4":"ACCEPT","5":"ACCEPT","6":"REJECT"},
+      "ep": {"below":"REJECT","inside":"ACCEPT","above":"REJECT"}
+    },
+    "reason": {"presence":{"missing":"REJECT"}},
+    "status": {
+      "transition": {
+        "Approved->Cancelled":{"status":"Cancelled","quota_restored_once":5},
+        "repeat:Approved->Cancelled":{"double_cancel_idempotent":5}
+      }
+    }
+  },
+  "checks": {
+    "checkoutConflict":[99,100],
+    "twoValue":[0,1,100,101],
+    "narrow":[0,1,2,3],
+    "empty":{"0":"REJECT","1":"REJECT"},
+    "missingBalance":"MISSING_DYNAMIC_REF",
+    "promo":{"00":"NOT_ELIGIBLE","01":"NOT_ELIGIBLE","10":"NOT_ELIGIBLE","11":"NEEDS_CONFIRMATION"},
+    "unknown":["reason:null","status:Draft->Approved"],
+    "changedMax":200
+  }
+}

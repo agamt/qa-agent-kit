@@ -1,0 +1,17 @@
+{
+  "domain":"checkout",
+  "scope":{"op":"checkout.create","version":"1","actor":"buyer"},
+  "sources":{
+    "contract":{"authority":"approved-contract","docType":"AC","ref":"C-01"},
+    "ui":{"authority":"observed-runtime","docType":"UI","ref":"cart.quantity.max"}
+  },
+  "facts":[
+    {"field":"quantity","source":"contract","rules":{"required":true,"min":1,"max":100,"step":1,"mode":3,"stock":300}},
+    {"field":"quantity","source":"ui","rules":{"max":99}},
+    {"field":"coupon","source":"contract","rules":{"decision":{
+      "conditions":["vip","subtotal>=500000"],
+      "rows":{"00":"NOT_ELIGIBLE","01":"NOT_ELIGIBLE","10":"NOT_ELIGIBLE","11":"ELIGIBLE"}
+    }}}
+  ],
+  "notApplicable":{"ST":"Cart validation has no lifecycle in C-01"}
+}

@@ -1,0 +1,20 @@
+{
+  "domain":"leave",
+  "scope":{"op":"leave.request","version":"1","actor":"employee"},
+  "sources":{
+    "request":{"authority":"approved-contract","docType":"PRD","ref":"HR-01"},
+    "cancel":{"authority":"approved-contract","docType":"PRD","ref":"HR-05","op":"leave.cancel"}
+  },
+  "seed":{"remainingBalance":5},
+  "facts":[
+    {"field":"requestedDays","source":"request","rules":{"min":1,"maxRef":"remainingBalance","step":1,"mode":3}},
+    {"field":"reason","source":"request","rules":{"required":true}},
+    {"field":"status","source":"cancel","rules":{"transitions":[
+      {"from":"Approved","to":"Cancelled","before":{"balance":3,"days":2},
+       "postconditions":[{"id":"quota_restored_once","target":"remainingBalance","expected":5}],
+       "repeatCall":{"id":"double_cancel_idempotent","target":"remainingBalance","expected":5}}
+    ]}},
+    {"field":"status","source":"request","rules":{"unknownTransitions":["Draft->Approved"]}}
+  ],
+  "notApplicable":{"DT":"No combined eligibility rules in HR-01 or HR-05"}
+}
