@@ -1,3 +1,4 @@
+.env
 adapter/*.local.md
 evals/
 .auth/

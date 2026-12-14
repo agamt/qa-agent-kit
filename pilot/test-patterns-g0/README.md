@@ -33,4 +33,65 @@ Empat perintah pertama bisa langsung dijalankan. Perintah terakhir menerima arra
 
 `patternReport` menunjukkan status per kelompok serta konflik dan sinyal metadata. `obligationReport` memisahkan kandidat yang diketahui, desain, eksekusi, hasil lulus, skenario usang, kekurangan, dan pertanyaan. `reference.missing` menunjukkan assertion acuan yang hilang atau salah pada kandidat. `reference.uncovered` menunjukkan assertion yang ditemukan tetapi kandidatnya belum punya desain lengkap. Perbandingan ini khusus fixture dasar. Variasi diuji terpisah dalam [pilot.test.mjs](pilot.test.mjs).
 
-Untuk Gate 1, pisahkan materi mentah dari kunci, fakta acuan, pengujian dan laporan pilot. Berikan masukan mentah identik ke A dan B di sesi baru. Simpan jawaban sebelum diagnosis offline. Jangan menarik kesimpulan tentang plafon token atau konsistensi lintas model dari Gate 0.
+Pada mode audit, kunci acuan masuk langsung ke auditor dan tidak pernah dipakai oleh generator; skenario pengguna bersifat opsional.
+
+```mermaid
+flowchart LR
+  F["Fakta fixture"] --> G["Generator"]
+  P["Katalog v1"] --> G
+  G --> R["Laporan pola"]
+  G --> C["Kandidat"]
+  C --> A["Auditor"]
+  S["Skenario opsional"] --> A
+  K["Draf kunci acuan"] --> A
+  A --> O["Laporan kewajiban"]
+```
+
+### Contoh angka audit tanpa berkas skenario (`node run.mjs leave --audit`)
+
+| Hasil audit cuti | Makna |
+|---|---|
+| `known = 12` dan dua entri `questions` | Ada 12 kandidat dengan ekspektasi. Perlakuan terhadap `null` dan transisi `Draft` ke `Approved` masih terbuka. |
+| `reference.total = 13` dan `reference.missing = []` | Generator memuat seluruh 13 assertion dalam draf kunci acuan cuti. |
+| `designed = 0`, `executed = 0`, `passed = 0` | Auditor belum menerima berkas skenario atau hasil eksekusi. |
+
+### Contoh efek assertion wajib yang hilang pada kandidat pembatalan cuti
+
+Kandidat pembatalan cuti (`PAT-ST:leave.cancel:status:Approved->Cancelled`) mensyaratkan dua assertion sekaligus: `status` menjadi `"Cancelled"` dan `quota_restored_once` kembali ke `5`. Ambil nilai `id` dan `specFingerprint` terbaru dari `node run.mjs leave --json`, lalu bandingkan dua masukan berikut (tanpa kolom `result` agar `executed` dan `passed` tetap `0`):
+
+Simpan satu contoh setiap kali sebagai `scenarios.json` di direktori pilot. Ganti teks di dalam nilai `specFingerprint` dengan nilai aktual kandidat pembatalan. Jalankan perintah berikut untuk setiap contoh dan bandingkan nilai `obligationReport.designed`.
+
+```sh
+node run.mjs leave --audit scenarios.json
+```
+
+**1. Hanya memeriksa status (kredit desain ditolak → `designed = 0`):**
+
+```json
+[
+  {
+    "id": "PAT-ST:leave.cancel:status:Approved->Cancelled",
+    "specFingerprint": "<salin dari keluaran node run.mjs leave --json>",
+    "assertions": {
+      "status": "Cancelled"
+    }
+  }
+]
+```
+
+**2. Memeriksa status dan pengembalian saldo (`designed = 1`, `executed = 0`, `passed = 0`):**
+
+```json
+[
+  {
+    "id": "PAT-ST:leave.cancel:status:Approved->Cancelled",
+    "specFingerprint": "<salin dari keluaran node run.mjs leave --json>",
+    "assertions": {
+      "status": "Cancelled",
+      "quota_restored_once": 5
+    }
+  }
+]
+```
+
+Untuk Gate 1, berikan kit dasar dan materi mentah yang identik kepada sesi A dan B di ruang kerja terpisah dengan batas akses masing-masing. Tambahkan generator beserta petunjuk penggunaannya hanya ke sesi B (tanpa `obligations-key.json`, `facts/`, `pilot.test.mjs`, atau README ini), dan siapkan jalur masukan fakta hasil ekstraksi B sendiri. Simpan kedua jawaban terlebih dahulu, lalu nilai dengan rubrik dan kunci acuan secara offline. Jangan menarik kesimpulan tentang plafon token atau konsistensi lintas model dari Gate 0.
