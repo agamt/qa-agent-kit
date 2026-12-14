@@ -978,6 +978,7 @@ test('R4 UAT HTML Parity & Defect Status: all-skipped + Ready to Ship shows Fail
     assert.match(html, /class="pill-fail">Fail<\/span>/);
     assert.match(html, /CONFLICT/);
     assert.match(html, /Human Review Required/);
+    assert.match(html, /<h2>2\. Exit Criteria Evaluation<\/h2>/);
 
     const passSummary = analyzeReport(jsonFile, { suites: [makePwSpec('CHK-01')], errors: [] }, '2026-12-13T00:00:00Z', '2026-12-13');
     const evalClosed = evaluateReleaseGate(passSummary, {

@@ -95,7 +95,7 @@ Copy `core/` unchanged into any new project:
 
 - `scripts/ui-scout.mjs` — Runs Playwright discovery (`--discover` -> `_map.json`), batch flows (`--flow` -> `dumpMap` / `_delta.json`), local map diffing (`--diff`), `probe`, Level 3 `--export-state`, and PII redaction in isolated `<out>/<runId>/` folders.
 - `scripts/parse-playwright-json.mjs` — Fail-closed Dual-Track parser (Playwright JSON & Cucumber JSON) emitting compact Markdown (exits `1` on `Fail`, `0` tests, global errors, or expired/invalid `@quarantine`, plus `--fail-on-flaky` and soft-assert detection).
-- `scripts/render-uat-html.mjs` — Optional printable ISTQB/UAT HTML/PDF exporter (`--html`, `--meta`) extracting masked screenshots into `reports/evidence/`.
+- `scripts/render-uat-html.mjs` — Optional printable UAT HTML/PDF exporter (`--html`, `--meta`) extracting masked screenshots into `reports/evidence/`.
 - `scripts/qa-snapshot.mjs` — Prints a compact polyglot workspace snapshot (branch, manifests/scripts, test counts, adapter status) in one turn.
 - `scripts/run-qa-checks.mjs` — Batches static checks, `--check-forbidden` (sleeps, `force: true`, `.only`, untracked skips, empty `catch`), and `--check-traceability` (Scenario ID parity) in one command.
 - `scripts/sync-wrappers.mjs` — Syncs `wrappers/antigravity/` to `.agents/` (CRLF-normalized) and checks SHA-256 parity with `--check`.
@@ -108,7 +108,7 @@ Copy `core/` unchanged into any new project:
 - `templates/project-profile.cucumber-bdd.md` — Starter `adapter/project-profile.md` for Playwright + Cucumber BDD suites.
 - `templates/project-lessons.md` — Empty starter for Layer 2 parity gaps and rolling lessons.
 - `templates/scenario-spec.md` — 2-layer starter for `scenarios/<domain>-<feature>.md` (8–12 node Mermaid overview + structured text contract per Scenario ID).
-- `templates/test-completion-report.md` — 2-Tier ISTQB CTFL v4.0 §5.3.2 / ISO 29119-3 completion report template (Compact Wave Summary + Full Release Completion Report, Zero-PII, UAT HTML/PDF workflow).
+- `templates/test-completion-report.md` — Two-tier test completion report template (Compact Wave Summary + Full Release Completion Report, Zero-PII, UAT HTML/PDF workflow).
 - `templates/uat-report-meta.example.json` — Starter JSON metadata for `--meta` (Executive Summary, Scope, Unresolved Defects `Confirmed`/`Pending`, Residual Risks `S1–S4`, `Can-Fail` proof, and UAT Sign-Off).
 - `templates/optional-skills/clear-docs-and-code-explainer.md` — Optional non-CI documentation & code explainer playbook.
 - `templates/endpoint-map.config.example.json` — Optional NestJS + React SPA starter config for static endpoint-to-UI mapping.

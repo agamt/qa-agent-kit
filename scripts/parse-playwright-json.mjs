@@ -24,7 +24,7 @@ Options:
   --file <path>          Path to Playwright or Cucumber JSON report (repeatable for shards)
   --save <path>          Optional Markdown output file path
   --html <path>          Optional printable HTML (Save-as-PDF) output path
-  --meta <path>          Optional ISTQB/UAT metadata JSON
+  --meta <path>          Optional UAT metadata JSON
   --evidence-dir <dir>   Directory for extracted screenshot PNGs (default: <dirname(html)>/evidence)
   --title <text>         Optional report title override
   --now <ISO|YYYY-MM-DD> Reference UTC date/timestamp for deterministic checks & archive naming
@@ -1224,7 +1224,7 @@ function archiveRunReport({ summary, md, args, meta, env = process.env }) {
     hasEvidence = evStats.materialized > 0;
     if ((labelSlug === 'uat' || env.EVIDENCE_MODE === 'uat-final') && !args.meta) {
       console.error(
-        '[warn] UAT HTML archived without --meta; pass --meta uat-report-meta.json for full ISTQB/UAT sign-off metadata.',
+        '[warn] UAT HTML archived without --meta; pass --meta uat-report-meta.json for full UAT sign-off metadata.',
       );
     }
   }

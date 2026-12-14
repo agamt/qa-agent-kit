@@ -1,5 +1,5 @@
 /**
- * Printable UAT / ISTQB HTML & Evidence Extractor (Zero External Dependencies)
+ * Printable UAT HTML & Evidence Extractor (Zero External Dependencies)
  *
  * Extracted from parse-playwright-json.mjs to keep the CI failure parser lean
  * while supporting stakeholder-ready HTML/PDF reports with masked screenshots.
@@ -152,7 +152,7 @@ export function buildHtmlReport(summary, customTitle, meta = null) {
   const exitCriteriaHtml =
     criteriaList.length > 0
       ? `<section class="card">
-        <h2>2. Exit Criteria Evaluation (ISTQB CTFL v4.0 §5.3.2)</h2>
+        <h2>2. Exit Criteria Evaluation</h2>
         <table>
           <thead><tr><th>Exit Criterion</th><th>Target</th><th>Observed</th><th>Result</th></tr></thead>
           <tbody>
@@ -378,7 +378,7 @@ export function buildHtmlReport(summary, customTitle, meta = null) {
   ${execSummaryHtml}
   ${exitCriteriaHtml}
   ${missingEvidenceHtml}
-  ${activeTiers.length > 0 ? `<section class="card"><h2>Test Measures by Tier</h2><table><thead><tr><th>Tier</th><th>Total</th><th>Passed</th><th>Failed</th><th>Flaky</th><th>Skipped</th><th>Pass Rate</th></tr></thead><tbody>${tierRows}</tbody></table></section>` : ''}
+  ${activeTiers.length > 0 ? `<section class="card"><h2>Test Results by Tier</h2><table><thead><tr><th>Tier</th><th>Total</th><th>Passed</th><th>Failed</th><th>Flaky</th><th>Skipped</th><th>Pass Rate</th></tr></thead><tbody>${tierRows}</tbody></table></section>` : ''}
   ${evidenceGalleryHtml}
   ${globalErrHtml}
   ${qViolationsHtml}

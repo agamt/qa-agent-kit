@@ -24,7 +24,7 @@ flowchart LR
 |---|---|---|
 | `core/00..07, 09` | Aturan inti, alur triage, gate verifikasi, QA thinking, onboarding, audit, browser runner, dan `/qa-grill` | **Portabel** (jangan diubah per project) |
 | `adapter/project-*.md` | Profil repo, command lokal, *lessons learned*, domain map, dan pola testing khusus project aktif (Zero-PII/Secret) | **Per-Project** (di-commit ke Git sebagai SSOT tim & CI; hanya `adapter/*.local.md` yang di-gitignore) |
-| `templates/` | Template starter untuk `adapter/project-*.md`, `scenario-spec.md`, `test-completion-report.md` (ISTQB 2-Tier), `optional-skills/`, plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
+| `templates/` | Template starter untuk `adapter/project-*.md`, `scenario-spec.md`, `test-completion-report.md` (dua tingkat laporan), `optional-skills/`, plus `templates/adapters/` (mis. `playwright.md`) | **Portabel** |
 | `scripts/` | Skrip Node.js tanpa dependensi eksternal (`qa-snapshot`, `parse-playwright-json`, `render-uat-html`, `run-qa-checks`, `ui-scout`, `sync-wrappers`, + `__tests__/`) | **Portabel** |
 | `wrappers/antigravity/` | Rule dan skill tipis (*SSOT*) yang disinkronkan ke `.agents/` | **Portabel** |
 

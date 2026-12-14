@@ -1,11 +1,12 @@
-# Test Completion Report Template (ISTQB CTFL v4.0 §5.3.2 / ISO 29119-3)
+# Test Completion Report Template
 
-> **Portable, Framework-Agnostic & Zero-PII.** Never paste tokens, cookies, passwords, internal secret URLs, or production PII into this report.
+> **Protect sensitive data.** Never paste tokens, cookies, passwords, internal secret URLs, or production PII into this report.
 > **Output Directory:** Store generated reports under `REPORT_DIR` (default `reports/`) — separate from Playwright's `test-results/`.
+> **Test results:** Use the counts and verdict from `parse-playwright-json.mjs` for both report formats.
 > **Stakeholder HTML/PDF Export (No Manual `.md` Conversion Needed):**
-> - **Standard CI Summary:**
+> - **CI Test Summary:**
 >   `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --html reports/test-summary.html`
-> - **Full ISTQB + UAT Visual Evidence Report (with `EVIDENCE_MODE=uat-final`):**
+> - **UAT Report with Screenshots (with `EVIDENCE_MODE=uat-final`):**
 >   Copy `templates/uat-report-meta.example.json` to a local metadata JSON (e.g., `reports/uat-meta.json`), fill in the plain-language summary/risks/defects, and run:
 >   `node qa-agent-kit/scripts/parse-playwright-json.mjs --file reports/results.json --meta reports/uat-meta.json --html reports/uat-report.html`
 >   This writes a lightweight HTML report referencing masked screenshots in `reports/evidence/*.png` (relative links). Open `reports/uat-report.html` in Chrome/Edge and click **Print / Save as PDF** for a single stakeholder-ready PDF.
@@ -14,7 +15,7 @@
 
 ## Tier 1 — Compact Wave Summary (PR / End-of-Wave)
 
-Use this compact mode at the end of a single Wave or feature PR to keep token usage lean while preserving ISTQB traceability.
+For a feature PR or the end of a wave, summarize the verdict, test counts, open risks, and links to evidence.
 
 ### 1. Header & Execution Profile
 - **Wave / Feature:** `<Wave N — domain-feature>`
@@ -22,7 +23,7 @@ Use this compact mode at the end of a single Wave or feature PR to keep token us
 - **Target Env & Build:** `TARGET_ENV=<local|staging|ci>` | **Commit/Build:** `<sha-or-tag>` | **Run Timestamp:** `<ISO-8601>`
 - **Locked Profile:** `VIEWPORT=<1366x768>` | `TIMEZONE=<UTC>` | `LOCALE=<en-US>`
 
-### 2. Test Measures (From Deterministic Parser)
+### 2. Test Results by Tier
 
 | Tier | Total | Passed | Failed | Flaky | Skipped |
 |---|---:|---:|---:|---:|---:|
@@ -41,7 +42,7 @@ Use this compact mode at the end of a single Wave or feature PR to keep token us
 
 ## Tier 2 — Full Release Completion Report (Release / Milestone Sign-Off)
 
-Use this full ISTQB CTFL v4.0 §5.3.2 structure for release candidates, milestones, or non-technical stakeholder sign-off.
+For a release candidate or milestone, explain which user journeys passed, what remains untested, and which risks need a decision.
 
 ### 1. Executive Summary (Plain Language)
 - **Release / Milestone:** `<vX.Y.Z / Sprint N>`
@@ -50,7 +51,7 @@ Use this full ISTQB CTFL v4.0 §5.3.2 structure for release candidates, mileston
 - **Summary for Non-Technical Stakeholders (2–3 sentences):** `<What was tested, whether key user journeys work, and any user-facing risk in plain language.>`
 
 ### 2. Scope & Execution Profile
-- **In-Scope Features / Modules:** `<list `<domain>-<feature>` pairs or modules>`
+- **In-Scope Features / Modules:** `<list features or modules tested>`
 - **Out-of-Scope / Deferred:** `<explicitly excluded areas and reason>`
 - **Target Environment:** `TARGET_ENV=<staging|ci>` | **App Version / Commit:** `<version / short-sha>`
 - **Execution Profile:** `VIEWPORT=<1366x768>` | `TIMEZONE=<UTC>` | `LOCALE=<en-US>` | `AUTH_MODE=<api|ui>` | `ALLOW_MUTATION=<true|false>`
@@ -67,7 +68,7 @@ Use this full ISTQB CTFL v4.0 §5.3.2 structure for release candidates, mileston
 | Expired `@quarantine` tags | `0` | `<N>` | `<Pass / Fail>` |
 | Diff boundary & Zero-Production-Touch | `0` violations | `<verified>` | `<Pass / Fail>` |
 
-### 4. Test Measures (Deterministic Metrics)
+### 4. Test Results by Tier
 
 | Tier | Total | Passed | Failed | Flaky | Skipped | Pass Rate |
 |---|---:|---:|---:|---:|---:|---:|
